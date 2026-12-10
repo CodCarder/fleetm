@@ -685,7 +685,7 @@ function addDb(name,folder,data,open){
 function persistCurrentBeforeSwitch(){lsSet('fleet-db-'+IDX.active,{profiles:PR,vehicles:V,ownerIds:OID})}
 function openDb(id){
   persist();const d=lsGet('fleet-db-'+id);if(!d||!d.profiles){toast('Could not open that database.');return}
-  IDX.active=id;PR=d.profiles;V=d.vehicles;OID=d.ownerIds||{};lsSet('fleet-idx',IDX);fixState();lastSaved=(IDX.dbs.find(x=>x.id===id)||{}).updated||Date.now();render();toast('Opened '+curMeta().name)}
+  IDX.active=id;PR=d.profiles;V=d.vehicles;OID=d.ownerIds||{};lsSet('fleet-idx',IDX);fixState();lastSaved=(IDX.dbs.find(x=>x.id===id)||{}).updated||Date.now();bridgeChanged();render();toast('Opened '+curMeta().name)}
 function deleteDb(id){
   if(IDX.dbs.length<2){toast('Keep at least one database.');return}
   if(delDbId!==id){delDbId=id;render();return}
@@ -800,9 +800,12 @@ g('imp').addEventListener('change',async()=>{
   try{
     const r=await parseFile(f);
     if(r.bundle){
-      let n=0;persist();
-      r.bundle.forEach(b=>{let fid=null;if(b.folder){let fo=IDX.folders.find(x=>x.name.toLowerCase()===b.folder.toLowerCase());if(!fo){fo={id:rid('f'),name:b.folder};IDX.folders.push(fo)}fid=fo.id}addDb(b.name,fid,b.data,false);n++});
-      lsSet('fleet-idx',IDX);page='database';setHash();render();toast(n+' databases imported');return}
+      let n=0,first=null;persist();const starterId=(!V.length&&IDX.dbs.length===1)?IDX.active:null;
+      r.bundle.forEach(b=>{let fid=null;if(b.folder){let fo=IDX.folders.find(x=>x.name.toLowerCase()===b.folder.toLowerCase());if(!fo){fo={id:rid('f'),name:b.folder};IDX.folders.push(fo)}fid=fo.id}const nid=addDb(b.name,fid,b.data,false);if(!first)first=nid;n++});
+      /* open the first imported database, and drop the empty starter one */
+      {const d=lsGet('fleet-db-'+first);if(d){IDX.active=first;PR=d.profiles;V=d.vehicles;OID=d.ownerIds||{};fixState()}
+       if(starterId){IDX.dbs=IDX.dbs.filter(x=>x.id!==starterId);try{localStorage.removeItem('fleet-db-'+starterId)}catch(e){}}}
+      lsSet('fleet-idx',IDX);bridgeChanged();page='home';setHash();render();toast(n+' database'+(n===1?'':'s')+' imported · opened '+curMeta().name);return}
     openDbDlg('import',r.name,r.data);
   }catch(err){toast('Import failed: '+(err&&err.message?err.message:'unreadable file'))}
 });
