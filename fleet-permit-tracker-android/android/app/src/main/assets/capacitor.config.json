@@ -1,0 +1,8 @@
+{
+	"appId": "com.fleet.permittracker",
+	"appName": "Fleet Permit Tracker",
+	"webDir": "www",
+	"android": {
+		"allowMixedContent": false
+	}
+}

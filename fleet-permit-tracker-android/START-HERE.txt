@@ -1,0 +1,18 @@
+FLEET PERMIT TRACKER - ANDROID (complete project, no personal data)
+
+THIS ZIP ALREADY CONTAINS THE APK BUILD FILE:
+  .github/workflows/build-apk.yml      (GitHub reads this to build the APK)
+  build-apk-WORKFLOW-copy.yml          (same file, visible copy in case ".github" is hidden or skipped)
+
+UPLOAD TO GITHUB
+1. Extract this zip. Create a NEW PRIVATE repository on github.com.
+2. Upload EVERYTHING inside the extracted folder (drag all files and folders into the page).
+3. Open the repository main page. You must see a ".github" folder.
+   If not: Add file > Create new file > name it   .github/workflows/build-apk.yml
+   and paste the text from build-apk-WORKFLOW-copy.yml. The file must be at the very top of the repository
+   (the project itself may be at the top level or inside a subfolder: the build finds it automatically).
+4. Actions tab > "Build Android APK" > Run workflow. After about 5 minutes open the run and
+   download "fleet-permit-tracker-apk" (Artifacts). Unzip it: app-debug.apk is the app.
+5. Copy app-debug.apk to the phone and install it (allow "Install unknown apps").
+
+More details: README-ANDROID.txt

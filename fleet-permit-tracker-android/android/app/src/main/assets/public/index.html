@@ -1,0 +1,1062 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="fleet-tracker" content="1">
+<title>Fleet Permit Tracker</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<script src="xlsx.full.min.js"></script>
+<style>
+/* Layout: left sidebar (search, Home, Profiles, Owners, then Other: Archive, Print, Database) + one main work area. Gulf fleet office: deep petrol ink, cool neutrals, signal colors reserved for permit state; c1..c6 tag each profile. */
+:root{
+  --bg:#f3f5f4; --surface:#ffffff; --surface2:#e9eeed; --fg:#10201f; --muted:#5b6b69; --line:#d6dfdd;
+  --accent:#0b6e6a; --accent-fg:#ffffff; --cfg:#ffffff;
+  --c1:#0b6e6a; --c2:#b0740f; --c3:#2f64b0; --c4:#b04569; --c5:#5c7a1e; --c6:#5b6577;
+  --bad:#c2352b; --bad-bg:#fbe4e1; --warn:#c75d0a; --warn-bg:#fdebd9; --soon:#9a7a00; --soon-bg:#f7efc9; --good:#1c7a46; --good-bg:#dff1e6;
+  --font-display:'Bricolage Grotesque','Segoe UI',system-ui,sans-serif;
+  --font-body:'IBM Plex Sans','Segoe UI',system-ui,sans-serif;
+  --font-mono:'IBM Plex Mono',ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0c1615; --surface:#132221; --surface2:#1a2d2c; --fg:#e8f0ee; --muted:#93a8a5; --line:#264240;
+  --accent:#3fc4bb; --accent-fg:#06211f; --cfg:#08130f;
+  --c1:#3fc4bb; --c2:#e2a93f; --c3:#6ea0e8; --c4:#e98aab; --c5:#a5c957; --c6:#a3adbf;
+  --bad:#ff7d70; --bad-bg:#3a1a18; --warn:#ffa24d; --warn-bg:#3a2410; --soon:#e6cd5a; --soon-bg:#342d0c; --good:#58d08a; --good-bg:#12301f; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0c1615; --surface:#132221; --surface2:#1a2d2c; --fg:#e8f0ee; --muted:#93a8a5; --line:#264240;
+  --accent:#3fc4bb; --accent-fg:#06211f; --cfg:#08130f;
+  --c1:#3fc4bb; --c2:#e2a93f; --c3:#6ea0e8; --c4:#e98aab; --c5:#a5c957; --c6:#a3adbf;
+  --bad:#ff7d70; --bad-bg:#3a1a18; --warn:#ffa24d; --warn-bg:#3a2410; --soon:#e6cd5a; --soon-bg:#342d0c; --good:#58d08a; --good-bg:#12301f; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:14px/1.5 var(--font-body);padding-block:20px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.app{max-width:1320px;margin:0 auto;display:grid;grid-template-columns:232px minmax(0,1fr);gap:28px;align-items:start}
+main{min-width:0}
+.side{position:sticky;top:16px;display:grid;gap:14px;min-width:0}
+.brand{display:flex;gap:10px;align-items:center}
+.logo{width:38px;height:38px;border-radius:9px;background:var(--accent);color:var(--accent-fg);display:grid;place-items:center;font:700 15px var(--font-display);letter-spacing:.02em;flex:none}
+.brand b{display:block;font:700 16px/1.15 var(--font-display)}
+.brand span{font-size:12px;color:var(--muted)}
+#gs{width:100%}
+nav{display:grid;gap:2px}
+.nvl{font:500 11px var(--font-mono);text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:14px 10px 4px}
+.nv{all:unset;box-sizing:border-box;cursor:pointer;padding:9px 12px;border-radius:8px;display:flex;justify-content:space-between;gap:8px;font-weight:500;color:var(--muted)}
+.nv:hover{background:var(--surface2);color:var(--fg)}
+.nv[aria-current="page"]{background:var(--surface);color:var(--fg);font-weight:600;box-shadow:inset 0 0 0 1px var(--line)}
+.nv:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.nv b{font:500 11px var(--font-mono);background:var(--surface2);border-radius:99px;padding:1px 8px;color:var(--muted)}
+.alert{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin-bottom:10px;background:var(--surface)}
+.alert.bad{background:var(--bad-bg);border-color:var(--bad)}
+.alert.warn{background:var(--warn-bg);border-color:var(--warn)}
+.alert b{font:700 15px var(--font-display)}
+.alert.bad b{color:var(--bad)}.alert.warn b{color:var(--warn)}
+.alert span{display:block;font-size:13px;color:var(--fg);margin-top:2px}
+.alertset{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin-bottom:14px}
+.alertset select{padding:4px 8px}
+.nv b.red{background:var(--bad);color:#fff}
+.dbl{all:unset;box-sizing:border-box;cursor:pointer;display:grid;gap:1px;border:1px dashed var(--line);border-radius:8px;padding:8px 12px;font-size:12px;color:var(--muted)}
+.dbl:hover{border-color:var(--accent)}.dbl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.dbl b{color:var(--fg);font-weight:600;overflow-wrap:anywhere}
+.topline{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 20px;align-items:end;margin-bottom:18px}
+h1{font:700 clamp(24px,3.4vw,34px)/1.05 var(--font-display);letter-spacing:-.02em;margin:0}
+.sub{color:var(--muted);margin:5px 0 0}
+.today{font:500 12px var(--font-mono);color:var(--muted);text-transform:uppercase;letter-spacing:.06em;text-align:right}
+.today b{display:block;font:700 18px var(--font-display);color:var(--fg);text-transform:none;letter-spacing:0}
+h2{font:600 15px var(--font-display);margin:0 0 12px;letter-spacing:.01em}
+h3{font:600 14px var(--font-display);margin:0}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px;margin-top:16px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.kpi{all:unset;box-sizing:border-box;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:grid;gap:2px;min-width:0}
+button.kpi{cursor:pointer}button.kpi:hover{border-color:var(--accent)}
+.kpi[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.kpi .n{font:700 36px/1 var(--font-display);font-variant-numeric:tabular-nums}
+.kpi .l{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em}
+.kpi .h{font-size:12px;color:var(--muted)}
+.kpi.bad .n{color:var(--bad)}.kpi.warn .n{color:var(--warn)}.kpi.soon .n{color:var(--soon)}.kpi.good .n{color:var(--good)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-top:16px}
+.scard{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px;display:grid;gap:12px;align-content:start;min-width:0}
+.scard header{display:flex;align-items:baseline;gap:10px}
+.scard h2{margin:0;font:700 24px var(--font-display);overflow-wrap:anywhere}
+.tag{font:500 11px var(--font-mono);text-transform:uppercase;letter-spacing:.07em;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:1px 7px;white-space:nowrap}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;flex:none}
+.pd{margin:-4px 0 0;color:var(--muted);font-size:12px}
+.sstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.sstats span{display:block;font:500 11px var(--font-mono);text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+.sstats b{font:600 15px var(--font-display);overflow-wrap:anywhere}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.scard .btn{justify-self:start}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--muted);margin:-4px 0 10px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.months{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(44px,1fr);gap:8px;align-items:end;overflow-x:auto;padding-bottom:4px}
+.mo{display:grid;gap:4px;justify-items:center;min-width:0}
+.mo .track{height:100px;display:flex;align-items:flex-end;width:100%;justify-content:center;border-bottom:1px solid var(--line)}
+.stack{width:100%;max-width:52px;display:flex;flex-direction:column;justify-content:flex-end;border-radius:4px 4px 0 0;overflow:hidden}
+.seg{display:flex;align-items:center;justify-content:center;font:600 11px var(--font-mono);color:var(--cfg);font-style:normal;min-height:0}
+.mo .lab{font:500 11px var(--font-mono);color:var(--muted);text-transform:uppercase}
+.mo .yr{font:400 10px var(--font-mono);color:var(--muted)}
+.mo.past .lab,.mo.past .yr{color:var(--bad)}
+.mo.now .lab{color:var(--fg);font-weight:600}
+.toprow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.toprow .sp{flex:1}
+.stabs{display:flex;gap:8px;flex-wrap:wrap}
+.stab{font:600 14px var(--font-display);background:var(--surface);color:var(--muted);border:1px solid var(--line);border-radius:10px;padding:9px 18px;cursor:pointer;display:grid;text-align:left}
+.stab small{font:500 11px var(--font-mono);text-transform:uppercase;letter-spacing:.07em}
+.stab[aria-selected="true"]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.stab.add{border-style:dashed;align-content:center;color:var(--accent)}
+.ocards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.ocard{all:unset;box-sizing:border-box;cursor:pointer;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;gap:2px;min-width:0}
+.ocard:hover{border-color:var(--accent)}
+.ocard:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ocard[aria-selected="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.ocard b{font:600 15px var(--font-display);overflow-wrap:anywhere}
+.ocard span{font-size:13px}
+.ocard small{font:500 11px var(--font-mono);text-transform:uppercase;letter-spacing:.05em;opacity:.7}
+.badge{font:600 11px var(--font-mono);font-style:normal;margin-top:4px;color:var(--bad)}
+.badge.warn{color:var(--warn)}
+.ocard[aria-selected="true"] .badge{color:var(--bg)}
+.head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.head h2{margin:0}
+.btnrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+input,select,textarea{font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}
+textarea{width:100%;font:12px/1.45 var(--font-mono);resize:vertical}
+button.btn{font:500 13px var(--font-body);background:var(--accent);color:var(--accent-fg);border:0;border-radius:8px;padding:9px 14px;cursor:pointer}
+button.ghost{background:transparent;color:var(--fg);border:1px solid var(--line)}
+button.btn:hover{filter:brightness(1.08)}
+button.danger-t{color:var(--bad);border-color:var(--bad)}
+button.btn.danger{background:var(--bad);color:#fff}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:820px}
+th{font:500 11px var(--font-mono);text-transform:uppercase;letter-spacing:.07em;color:var(--muted);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th[data-th]{cursor:pointer;user-select:none}
+th[aria-sort]{color:var(--fg)}
+td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+.clk{cursor:pointer}.clk:hover td,.clk:focus-visible td{background:var(--surface2)}
+.clk:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.veh{font-weight:600}.veh small{display:block;font-weight:400;color:var(--muted)}
+.plate{font:500 12px var(--font-mono);background:var(--surface2);border:1px solid var(--line);border-radius:5px;padding:2px 7px;white-space:nowrap}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.days{display:grid;gap:4px;min-width:110px}
+.days .meter{height:5px;background:var(--surface2);border-radius:3px;overflow:hidden}
+.days .meter i{display:block;height:100%;border-radius:3px}
+.pill{display:inline-block;font:600 11px var(--font-mono);text-transform:uppercase;letter-spacing:.05em;padding:3px 8px;border-radius:99px;white-space:nowrap}
+.s-expired{background:var(--bad-bg);color:var(--bad)}.s-d30{background:var(--warn-bg);color:var(--warn)}.s-d90{background:var(--soon-bg);color:var(--soon)}.s-ok{background:var(--good-bg);color:var(--good)}
+.m-expired{background:var(--bad)}.m-d30{background:var(--warn)}.m-d90{background:var(--soon)}.m-ok{background:var(--good)}
+.t-expired{color:var(--bad)}.t-d30{color:var(--warn)}
+.empty{padding:26px;text-align:center;color:var(--muted)}
+.note{color:var(--muted);font-size:12px;margin:12px 0 0}
+.fhead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:18px 0 6px}
+.fhead:first-of-type{margin-top:0}
+.fhead small{font:500 11px var(--font-mono);color:var(--muted);margin-left:8px}
+.dbrow{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 16px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:6px}
+.dbrow.on{border-color:var(--accent)}
+.dbrow b{margin-right:8px;overflow-wrap:anywhere}
+.dbrow small{display:block;color:var(--muted);font-size:12px}
+.overlay{position:fixed;inset:0;background:rgba(5,15,14,.55);display:grid;place-items:center;padding:16px;z-index:20}
+.overlay[hidden]{display:none}
+.dlg{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:22px;width:min(440px,100%);max-height:100%;overflow:auto;display:grid;gap:12px}
+.dlg.wide{width:min(580px,100%)}
+.dlg label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+.dlg input,.dlg select{width:100%}
+.dlg .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dlg .acts{display:flex;gap:8px;justify-content:flex-end;align-items:center;flex-wrap:wrap;margin-top:4px}
+.dlg .ck{display:flex;gap:8px;align-items:center;color:var(--fg);font-size:13px}
+.dlg .ck input{width:auto}
+.pstat{display:flex;gap:10px;align-items:center}
+.sellbox{display:grid;gap:10px;border:1px solid var(--bad);border-radius:8px;padding:12px;background:var(--bad-bg)}
+.sellbox p{margin:0;color:var(--fg);font-size:13px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:8px;z-index:30;font-weight:500;max-width:calc(100% - 32px)}
+/* print report builder */
+.rep{display:grid;grid-template-columns:minmax(0,290px) minmax(0,1fr);gap:18px;align-items:start}
+.rctl{display:grid;gap:12px}
+.rctl label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.rctl input,.rctl select{width:100%}
+.rctl fieldset{border:1px solid var(--line);border-radius:8px;padding:8px 12px 10px;margin:0;display:grid;gap:6px}
+.rctl legend{font:500 11px var(--font-mono);text-transform:uppercase;letter-spacing:.07em;color:var(--muted);padding:0 4px}
+.rctl .ck{display:flex;gap:8px;align-items:center;color:var(--fg);font-size:13px}
+.rctl .ck input{width:auto}
+.paper{background:#fff;color:#111;border:1px solid var(--line);border-radius:6px;padding:22px;overflow-x:auto;font:12px/1.4 var(--font-body)}
+.paper h3{font:700 20px var(--font-display);margin:0 0 4px;color:#111}
+.paper .meta{color:#555;margin-bottom:12px;font-size:11px}
+.paper table{min-width:0;width:100%;border-collapse:collapse}
+.paper th{background:#eee;color:#111;border:1px solid #999;cursor:default;font:600 11px var(--font-body);text-transform:none;letter-spacing:0;padding:5px 7px}
+.paper td{border:1px solid #bbb;padding:5px 7px;color:#111;vertical-align:top}
+.paper tr.grp td{background:#f1f1f1;font-weight:700}
+.paper .blank{min-width:120px}
+.paper [contenteditable]{outline:none;border-radius:2px}
+.paper [contenteditable]:hover{background:#fff8d6}
+.paper [contenteditable]:focus{background:#fff2a8;box-shadow:0 0 0 1px #c9a400}
+.paper .xbtn{all:unset;box-sizing:border-box;cursor:pointer;color:#b3261e;font:700 14px/1 var(--font-body);padding:2px 5px;border-radius:4px}
+.paper .xbtn:hover,.paper .xbtn:focus-visible{background:#f6d3d0}
+.paper th .xbtn{margin-left:6px}
+.paper .act{width:1%;white-space:nowrap;text-align:center;padding:2px 4px}
+@media print{.noprint{display:none!important}}
+@media (max-width:900px){
+  .app{grid-template-columns:minmax(0,1fr);gap:16px}
+  .side{position:static}
+  nav{display:flex;overflow-x:auto;gap:6px;padding-bottom:4px}
+  .nv{white-space:nowrap;flex:none;border:1px solid var(--line)}
+  .nvl{display:none}
+  .today{text-align:left}
+  .rep{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:640px){.kpis{grid-template-columns:repeat(1,minmax(0,1fr))}.cards{grid-template-columns:minmax(0,1fr)}}
+@media print{body *{visibility:hidden}.paper,.paper *{visibility:visible}.paper{position:absolute;left:0;top:0;width:100%;border:0;border-radius:0;padding:0;overflow:visible}body{background:#fff}}
+/* phone / Android app */
+@media (max-width:900px){
+  body{padding-block:12px 40px;padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px))}
+  .btn,button.btn{min-height:40px}
+  .topline{flex-wrap:wrap;gap:6px}
+  .btnrow{flex-wrap:wrap}
+  input,select,textarea{font-size:16px}
+}
+/* ---- compact phone layout (app) ---- */
+@media (max-width:900px){
+  html{-webkit-text-size-adjust:100%}
+  body{font-size:13.5px;line-height:1.4;padding:8px 10px 78px!important}
+  .app{gap:8px}
+  .side{gap:8px}
+  .brand{gap:8px}.logo{width:30px;height:30px;font-size:12px;border-radius:8px}
+  .brand b{font-size:14px}.brand span{display:none}
+  #gs{padding:8px 10px;font-size:14px}
+  .dbl{font-size:12px;padding:6px 10px}
+  h1{font-size:19px}.sub{font-size:12px;margin:2px 0 0}
+  .topline{margin-bottom:6px}.today{display:none}
+  #link{margin:0 0 8px!important;font-size:12px!important;padding:6px 10px!important}
+  /* bottom tab bar */
+  nav{position:fixed;left:0;right:0;bottom:0;z-index:60;display:flex;gap:2px;overflow-x:auto;background:var(--surface);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));box-shadow:0 -4px 14px rgba(0,0,0,.08)}
+  .nv{flex:1 0 auto;justify-content:center;border:0!important;padding:8px 10px;font-size:12.5px;border-radius:10px;text-align:center}
+  .nv[aria-current="page"]{background:var(--accent);color:var(--accent-fg);box-shadow:none}
+  /* MOI button floats above the tab bar */
+  #moibtn{position:fixed;right:12px;bottom:calc(66px + env(safe-area-inset-bottom,0px));z-index:61;width:auto!important;margin:0!important;border-radius:99px;padding:10px 16px;box-shadow:0 6px 18px rgba(0,0,0,.28)}
+  #testnotif{padding:4px 10px;font-size:11.5px;min-height:0;width:auto!important;justify-self:start;margin-top:0!important}
+  /* cards and numbers */
+  .kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px}
+  .kpi,button.kpi{padding:8px 6px;text-align:center}
+  .kpi .num,.num{font-size:21px}
+  .cards{gap:8px}.scard,.ocard,.panel,.alert{padding:10px 12px;border-radius:12px}
+  .alert{margin-bottom:8px}
+  .btn,button.btn{padding:7px 12px;font-size:13px;min-height:36px}
+  .btnrow{gap:6px}
+  h2{font-size:15px}h3{font-size:14px}
+  th,td{padding:6px 8px!important;font-size:12.5px}
+  .tablewrap{margin:0 -4px}
+  .dlg{width:calc(100vw - 20px)!important;max-width:none!important;max-height:88vh;overflow:auto;padding:14px!important}
+  #toast{bottom:calc(76px + env(safe-area-inset-bottom,0px))!important}
+}
+</style>
+<style id="pagestyle">@page{size:A4 landscape;margin:12mm}</style>
+
+<div class="app">
+  <aside class="side">
+    <div class="brand"><div class="logo">FP</div><div><b>Fleet Permit Tracker</b><span>Vehicle permits</span></div></div>
+    <input type="search" id="gs" placeholder="Search all vehicles" aria-label="Search all vehicles">
+    <nav id="nav" aria-label="Main"></nav>
+    <button class="dbl" id="dbline" data-nav="database"></button>
+    <button class="btn" id="moibtn" hidden style="width:100%;margin-top:8px">Open MOI site</button>
+    <button class="btn ghost" id="testnotif" hidden style="width:100%;margin-top:6px">Test notification</button>
+  </aside>
+  <main>
+    <div class="topline">
+      <div><h1 id="ttl"></h1><p class="sub" id="sub"></p></div>
+      <div class="today">Today<b id="today"></b></div>
+    </div>
+    <div id="link" role="status" style="margin:0 0 12px;font-size:13px;color:var(--muted)">Looking for the Chrome extension…</div>
+    <div id="alerts"></div>
+    <div id="view"></div>
+    <section id="pg-print" hidden>
+      <div class="panel" style="margin-top:0">
+        <div class="rep">
+          <div class="rctl">
+            <label for="r-title">Report title<input id="r-title" value="Vehicle Permit Report"></label>
+            <label for="r-scope">Include<select id="r-scope"></select></label>
+            <label for="r-owner">Owner<select id="r-owner"></select></label>
+            <label for="r-status">Permit status<select id="r-status"><option value="">All</option><option value="urgent">Expired + due within 30 days</option><option value="expired">Expired only</option><option value="d30">Due within 30 days</option><option value="ok">Valid</option></select></label>
+            <div class="row2"><label for="r-sort">Sort by<select id="r-sort"><option value="exp">Expiry date</option><option value="owner">Owner</option><option value="name">Vehicle name</option><option value="plate">Plate number</option><option value="prof">Profile</option><option value="sdate">Sold date</option></select></label>
+            <label for="r-dir">Order<select id="r-dir"><option value="asc">Soonest / A to Z</option><option value="desc">Latest / Z to A</option></select></label></div>
+            <div class="row2"><label for="r-from">Expiry from<input type="date" id="r-from"></label><label for="r-to">Expiry to<input type="date" id="r-to"></label></div>
+            <label for="r-orient">Page<select id="r-orient"><option value="landscape">A4 landscape</option><option value="portrait">A4 portrait</option></select></label>
+            <fieldset><legend>Fields to show</legend><div id="r-fields" style="display:grid;gap:6px"></div></fieldset>
+            <fieldset><legend>Options</legend>
+              <label class="ck" for="r-group"><input type="checkbox" id="r-group"> Group by owner</label>
+              <label class="ck" for="r-num"><input type="checkbox" id="r-num"> Row numbers</label>
+              <label class="ck" for="r-blank"><input type="checkbox" id="r-blank"> Blank remarks column for handwriting</label>
+              <label class="ck" for="r-date"><input type="checkbox" id="r-date"> Show printed date</label>
+            </fieldset>
+            <div class="btnrow"><button type="button" class="btn ghost" id="r-addrow">+ Add blank row</button><button type="button" class="btn ghost" id="r-reset">Reset manual edits</button></div>
+            <button type="button" class="btn" id="r-copy">Copy table to print (Excel or Word)</button>
+            <p class="note" style="margin:0">Click any cell or heading in the preview to edit it by hand. Use × to remove a row or a column. These edits change only the report, never your vehicle data. This viewer cannot open a print window, so use Copy and print from Excel or Word.</p>
+          </div>
+          <div><div class="paper" id="paper"></div></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<input type="file" id="imp" accept=".json,.xlsx,.xls,.csv" hidden>
+<datalist id="owner-list"></datalist>
+<div id="toast" role="status" hidden></div>
+
+<div class="overlay" id="ovr" hidden>
+  <form class="dlg" id="rform">
+    <h2 id="rn-title">Renew permit</h2>
+    <label for="rn-date">New permit expiry date<input type="date" id="rn-date" required></label>
+    <div class="acts"><button type="button" class="btn ghost" id="rn-cancel">Cancel</button><button class="btn" type="submit">Save</button></div>
+  </form>
+</div>
+
+<div class="overlay" id="ovp" hidden>
+  <form class="dlg" id="ppform">
+    <h2 id="pp-title">New profile</h2>
+    <label for="pp-name">Profile name<input id="pp-name" required placeholder="e.g. Company vehicles"></label>
+    <label for="pp-desc">Description<input id="pp-desc" placeholder="Optional"></label>
+    <div class="acts"><button type="button" class="btn ghost danger-t" id="pp-del" hidden>Delete profile</button><span style="flex:1"></span><button type="button" class="btn ghost" id="pp-cancel">Cancel</button><button class="btn" type="submit">Save</button></div>
+  </form>
+</div>
+
+<div class="overlay" id="ov2" hidden>
+  <form class="dlg wide" id="pform">
+    <h2 id="p-title">Vehicle profile</h2>
+    <div class="pstat" id="p-status"></div>
+    <div class="row"><label for="p-name">Vehicle<input id="p-name" required></label><label for="p-plate">Plate number<input id="p-plate"></label></div>
+    <div class="row"><label for="p-owner">Owner<input id="p-owner" list="owner-list"></label><label for="p-year">Model year<input id="p-year" type="number" min="1980" max="2100"></label></div>
+    <label for="p-oid">Owner ID number (same for all of this owner's vehicles)<input id="p-oid" inputmode="numeric" placeholder="Stored in this browser only"></label>
+    <div class="row"><label for="p-exp">Permit expiry date<input id="p-exp" type="date" required></label><label for="p-fleet">Profile<select id="p-fleet"></select></label></div>
+    <label for="p-note">Notes<input id="p-note" placeholder="Anything to remember about this vehicle"></label>
+    <div class="sellbox" id="sellbox" hidden>
+      <p>This removes the vehicle from every list and keeps it in the Archive.</p>
+      <div class="row"><label for="s-date">Sold date<input type="date" id="s-date"></label><label for="s-who">Sold to / note<input id="s-who" placeholder="Buyer name or price"></label></div>
+      <div class="acts"><button type="button" class="btn ghost" id="s-cancel">Back</button><button type="button" class="btn danger" id="s-confirm">Confirm sold</button></div>
+    </div>
+    <div class="acts" id="pacts"><button type="button" class="btn ghost danger-t" id="p-sell">Mark as sold</button><span style="flex:1"></span><button type="button" class="btn ghost" id="p-cancel">Cancel</button><button class="btn" type="submit" id="p-save">Save changes</button></div>
+  </form>
+</div>
+
+<div class="overlay" id="ovd" hidden>
+  <form class="dlg" id="dform">
+    <h2 id="d-title">Save as</h2>
+    <p class="note" style="margin:0" id="d-sum"></p>
+    <div id="d-modebox" hidden style="display:grid;gap:6px">
+      <label class="ck" for="d-new"><input type="radio" name="d-mode" id="d-new" value="new" checked> Open as a new database</label>
+      <label class="ck" for="d-merge"><input type="radio" name="d-mode" id="d-merge" value="merge"> Add into the current database</label>
+    </div>
+    <div id="d-fields" style="display:grid;gap:12px">
+      <label for="d-name">Database name<input id="d-name" required></label>
+      <div class="row"><label for="d-folder">Folder<select id="d-folder"></select></label><label for="d-nf">Or create a new folder<input id="d-nf" placeholder="Folder name"></label></div>
+    </div>
+    <div class="acts"><button type="button" class="btn ghost" id="d-cancel">Cancel</button><button class="btn" type="submit" id="d-ok">Save</button></div>
+  </form>
+</div>
+
+<div class="overlay" id="ovi" hidden>
+  <form class="dlg" id="iform">
+    <h2>Owner ID numbers</h2>
+    <p class="note" style="margin:0">Paste the contents of owner-ids.json. IDs are saved in this database, in this browser only, and are included in its JSON backup.</p>
+    <textarea id="i-text" rows="6" placeholder="Paste owner-ids.json here" aria-label="Owner IDs"></textarea>
+    <p class="note" id="i-prev" style="margin:0"></p>
+    <div class="acts"><button type="button" class="btn ghost" id="i-cancel">Cancel</button><button class="btn" type="submit">Save owner IDs</button></div>
+  </form>
+</div>
+
+<div class="overlay" id="ovc" hidden>
+  <form class="dlg wide" id="cform">
+    <h2>Helper data from the MOI site</h2>
+    <p class="note" style="margin:0">In the Chrome extension press Sync now, then choose the shared folder here, or paste the data. The MOI site date is treated as the real one.</p>
+    <div class="btnrow"><button type="button" class="btn ghost" id="c-dir">Choose shared folder…</button><button type="button" class="btn ghost" id="c-file">Choose helper-database.json…</button></div>
+    <input type="file" id="hfile" accept=".json,application/json" hidden><input type="file" id="hdir" webkitdirectory hidden>
+    <textarea id="c-text" rows="4" placeholder="Or paste the data copied from the extension" aria-label="Helper data"></textarea>
+    <div id="c-prev"></div>
+    <div class="acts"><button type="button" class="btn ghost" id="c-cancel">Cancel</button><button type="button" class="btn ghost" id="c-apply" disabled>Save and use site dates</button><button class="btn" type="submit" id="c-ok" disabled>Save and show mismatches</button></div>
+  </form>
+</div>
+
+<div class="overlay" id="ovm" hidden>
+  <div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="m-title">
+    <h2 id="m-title">Changes from the MOI site</h2>
+    <p class="note" style="margin:0" id="m-sum" role="status"></p>
+    <div class="tablewrap"><table style="min-width:0"><thead><tr><th>Vehicle</th><th>Old date</th><th>New date</th><th>Result</th></tr></thead><tbody id="m-rows"></tbody></table></div>
+    <div class="acts"><button type="button" class="btn" id="m-ok">OK</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="ovx" hidden>
+  <div class="dlg wide">
+    <h2>Export database</h2>
+    <label for="x-kind" style="display:grid;gap:4px;font-size:12px;color:var(--muted)">What to export
+      <select id="x-kind"><option value="json">This database · JSON backup (can be imported again)</option><option value="csv">This database · CSV (opens in Excel)</option><option value="tsv">This database · tab text (paste into Excel or Word)</option><option value="all">All databases and folders · JSON</option></select></label>
+    <textarea id="x-text" rows="12" readonly aria-label="Export text"></textarea>
+    <p class="note" style="margin:0">Pages in this viewer usually cannot start a file download. Copy puts the text on your clipboard. Save to file tries your browser's save dialog and falls back to copying.</p>
+    <div class="acts"><button type="button" class="btn ghost" id="x-close">Close</button><button type="button" class="btn ghost" id="x-save">Save to file…</button><button type="button" class="btn" id="x-copy">Copy</button></div>
+  </div>
+</div>
+
+<script>
+const SEED=[];
+const DEFPR=[{id:'Main',name:'My vehicles',desc:'Add your vehicles here, or import a backup'}];
+
+const g=id=>document.getElementById(id);
+const clone=x=>JSON.parse(JSON.stringify(x));
+const rid=p=>p+Math.random().toString(36).slice(2,8);
+
+const NATIVE=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
+/* ---------- storage: many databases, optional folders, all kept in this browser ---------- */
+function lsGet(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
+let PR=[],V=[],OID={},IDX={active:'',folders:[],dbs:[]},lastSaved=Date.now();
+function boot(){
+  const ix=lsGet('fleet-idx');
+  if(ix&&ix.active){const d=lsGet('fleet-db-'+ix.active);if(d&&d.profiles&&d.vehicles){IDX=ix;PR=d.profiles;V=d.vehicles;OID=d.ownerIds||{};return}}
+  const old=lsGet('fleet-v1');
+  PR=clone(DEFPR);V=(old&&Array.isArray(old))?old:clone(SEED);
+  const id=rid('d');IDX={active:id,folders:[],dbs:[{id,name:'My vehicles',folder:null,updated:Date.now()}]};
+  persist();
+}
+function persist(){
+  lsSet('fleet-db-'+IDX.active,{profiles:PR,vehicles:V,ownerIds:OID});
+  const m=IDX.dbs.find(d=>d.id===IDX.active);if(m)m.updated=Date.now();
+  lsSet('fleet-idx',IDX);lastSaved=Date.now();
+}
+const save=persist;
+const curMeta=()=>IDX.dbs.find(d=>d.id===IDX.active)||{name:'Database'};
+const dbData=id=>id===IDX.active?{profiles:PR,vehicles:V,ownerIds:OID}:(lsGet('fleet-db-'+id)||{profiles:[],vehicles:[]});
+boot();
+
+/* ---------- helpers ---------- */
+const DAY=864e5,now=new Date(),T0=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+const pd=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)};
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const left=v=>Math.round((pd(v.exp)-T0)/DAY);
+const state=d=>d<0?'expired':d<=30?'d30':'ok';
+const LBL={expired:'Expired',d30:'Due ≤ 30 d',ok:'Valid'};
+function statusText(v){const d=left(v);return d<0?'Expired':d===0?'Expires today':d<=30?(d===1?'1 day to expire':d+' days to expire'):'Valid'}
+const fmt=s=>pd(s).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'});
+const when=t=>new Date(t).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const safe=s=>String(s).replace(/[\\/:*?"<>|]+/g,'-').trim()||'file';
+const pIdx=id=>PR.findIndex(p=>p.id===id);
+const pname=id=>(PR[pIdx(id)]||{name:id}).name;
+const ptag=id=>'Sheet '+(pIdx(id)+1);
+const colorOf=id=>'var(--c'+(((pIdx(id)<0?0:pIdx(id))%6)+1)+')';
+const act=()=>V.filter(v=>!v.sold);
+const byProf=id=>act().filter(v=>v.fleet===id);
+function counts(l){const c={expired:0,d30:0,d90:0,ok:0};l.forEach(v=>c[state(left(v))]++);return c}
+g('today').textContent=T0.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'long',year:'numeric'});
+
+let ALERT_DAYS=30;try{ALERT_DAYS=parseInt(localStorage.getItem('fleet-alert-days'),10)||30}catch(e){}
+function alertLists(){const a=act();return {exp:a.filter(v=>left(v)<0).sort((x,y)=>x.exp.localeCompare(y.exp)),soon:a.filter(v=>left(v)>=0&&left(v)<=ALERT_DAYS).sort((x,y)=>x.exp.localeCompare(y.exp))}}
+function renderAlerts(){
+  const {exp,soon}=alertLists();
+  const names=(l,f)=>l.slice(0,4).map(v=>esc(v.name)+' · '+f(v)).join('; ')+(l.length>4?'; +'+(l.length-4)+' more':'');
+  let h='';
+  if(exp.length)h+=`<div class="alert bad" role="alert"><div><b>${exp.length} permit${exp.length===1?' has':'s have'} expired</b><span>${names(exp,v=>(-left(v))+' d overdue')}</span></div><button class="btn" data-alert-go="1">Review</button></div>`;
+  if(soon.length)h+=`<div class="alert warn" role="status"><div><b>${soon.length} permit${soon.length===1?'':'s'} expire within ${ALERT_DAYS} days</b><span>${names(soon,v=>left(v)===0?'today':'in '+left(v)+' d')}</span></div><button class="btn ghost" data-alert-go="1">Review</button></div>`;
+  const mmn=mismatches().length;
+  if(mmn)h+=`<div class="alert warn" role="status"><div><b>${mmn} permit date${mmn===1?' differs':'s differ'} from the MOI site</b><span>The site date is the real one. Review and update the tracker.</span></div><button class="btn ghost" data-nav="datacheck">Review</button></div>`;
+  if(!h)h=`<div class="alert" role="status"><div><b style="color:var(--good)">All permits are valid</b><span>Nothing has expired or expires within ${ALERT_DAYS} days.</span></div></div>`;
+  h+=`<div class="alertset"><label for="alertDays">Warn me when a permit is due within</label><select id="alertDays" aria-label="Alert days">${[7,14,30,60,90].map(n=>`<option value="${n}"${n===ALERT_DAYS?' selected':''}>${n} days</option>`).join('')}</select><span>Alerts show every time you open the tracker.</span></div>`;
+  g('alerts').innerHTML=h;
+  const n=exp.length+soon.length;document.title=(n?'('+n+') ':'')+'Fleet Permit Tracker';
+}
+let page='home',prof=PR[0].id,owner='',kf='',q='',sortKey='exp',sortDir=1,delId=null,delDbId=null,delProf=false;
+function fixState(){try{resetManual()}catch(e){}if(pIdx(prof)<0)prof=PR[0]?PR[0].id:'';owner='';kf='';q='';g('gs').value=''}
+
+/* ---------- building blocks ---------- */
+function kpis(l,click){
+  const c=counts(l);
+  const defs=[['expired','bad','Expired','Renew now'],['d30','warn','Due within 30 days','Days to expire'],['ok','good','Valid','Over 30 days left']];
+  return '<div class="kpis">'+defs.map(d=>{const inner=`<span class="l">${d[2]}</span><span class="n">${c[d[0]]}</span><span class="h">${d[3]}</span>`;
+    return click?`<button class="kpi ${d[1]}" data-kf="${d[0]}" aria-pressed="${kf===d[0]}">${inner}</button>`:`<div class="kpi ${d[1]}">${inner}</div>`}).join('')+'</div>';
+}
+function months(l){
+  const m={};l.forEach(v=>{const k=v.exp.slice(0,7);(m[k]=m[k]||{});m[k][v.fleet]=(m[k][v.fleet]||0)+1});
+  const keys=Object.keys(m).sort();if(!keys.length)return '<div class="empty">No permits to chart.</div>';
+  let [y,mo]=keys[0].split('-').map(Number);const [ey,em]=keys[keys.length-1].split('-').map(Number);
+  const out=[];while(y<ey||(y===ey&&mo<=em)){const k=y+'-'+String(mo).padStart(2,'0');out.push([k,y,mo,m[k]||{}]);mo++;if(mo>12){mo=1;y++}}
+  const tot=c=>Object.values(c).reduce((a,b)=>a+b,0);
+  const max=Math.max(...out.map(o=>tot(o[3])),1),u=84/max,cur=iso(T0).slice(0,7);
+  return '<div class="months">'+out.map(([k,y,mo,c])=>{
+    const mn=new Date(y,mo-1,1).toLocaleDateString('en-GB',{month:'short'});
+    const segs=PR.slice().reverse().map(p=>c[p.id]?`<i class="seg" style="height:${Math.max(16,c[p.id]*u)}px;background:${colorOf(p.id)}">${c[p.id]}</i>`:'').join('');
+    return `<div class="mo ${k<cur?'past':''} ${k===cur?'now':''}" title="${tot(c)} permits expire in ${mn} ${y}"><div class="track"><div class="stack">${segs}</div></div><span class="lab">${mn}</span><span class="yr">${String(y).slice(2)}</span></div>`}).join('')+'</div>';
+}
+function vehTable(list,o={}){
+  const cols=[['name','Vehicle'],['plate','Plate']];
+  if(o.owner!==false)cols.push(['owner','Owner']);
+  if(o.sheet)cols.push(['fleet','Profile']);
+  cols.push(['exp','Expires'],['days','Days left'],['st','Status'],['','']);
+  const K={name:v=>v.name.toLowerCase(),plate:v=>String(v.plate).toLowerCase(),owner:v=>v.owner.toLowerCase(),fleet:v=>pname(v.fleet).toLowerCase()};
+  const key=K[sortKey]||(v=>v.exp);
+  const rows=[...list].sort((a,b)=>{const x=key(a),y=key(b);return(x<y?-1:x>y?1:0)*sortDir});
+  if(!rows.length)return '<div class="empty">No vehicles to show.</div>';
+  const head=cols.map(c=>c[0]?`<th data-th="${c[0]}"${sortKey===c[0]?` aria-sort="${sortDir>0?'ascending':'descending'}"`:''}>${c[1]}${sortKey===c[0]?(sortDir>0?' ▲':' ▼'):''}</th>`:'<th></th>').join('');
+  const body=rows.map(v=>{
+    const d=left(v),s=state(d),pct=Math.max(0,Math.min(100,d/365*100));
+    const dl=d<0?`${-d} d overdue`:d===0?'Expires today':`${d} days`;
+    const sub=[v.year?'Model '+v.year:'',v.note?esc(v.note):''].filter(Boolean).join(' · ');
+    return `<tr class="clk" data-id="${v.id}" tabindex="0"><td class="veh">${esc(v.name)}${sub?`<small>${sub}</small>`:''}</td><td><span class="plate">${esc(v.plate)}</span></td>${o.owner===false?'':`<td>${esc(v.owner)}</td>`}${o.sheet?`<td><span class="dot" style="background:${colorOf(v.fleet)}"></span> ${esc(pname(v.fleet))}</td>`:''}<td class="num">${fmt(v.exp)}</td>
+    <td><div class="days"><span class="num ${s==='expired'?'t-expired':s==='d30'?'t-d30':''}">${dl}</span><span class="meter"><i class="m-${s}" style="width:${s==='expired'?100:pct}%"></i></span></div></td>
+    <td><span class="pill s-${s}">${statusText(v)}</span></td><td><button class="btn ghost" data-r="${v.id}">Renew</button></td></tr>`}).join('');
+  return `<div class="tablewrap"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+const nextOf=l=>l.filter(v=>left(v)>=0).sort((a,b)=>a.exp.localeCompare(b.exp))[0];
+
+/* ---------- pages ---------- */
+function renderHome(){
+  const a=act();
+  let h=kpis(a,false)+'<div class="cards">'+PR.map(p=>{
+    const l=byProf(p.id),c=counts(l),nx=nextOf(l),ow=new Set(l.map(v=>v.owner)).size;
+    return `<article class="scard"><header><span class="dot" style="background:${colorOf(p.id)}"></span><span class="tag">${ptag(p.id)}</span><h2>${esc(p.name)}</h2></header>${p.desc?`<p class="pd">${esc(p.desc)}</p>`:''}
+      <div class="sstats"><div><span>Vehicles</span><b>${l.length}</b></div><div><span>Owners</span><b>${ow}</b></div><div><span>Next expiry</span><b>${nx?esc(nx.name)+' · '+fmt(nx.exp):'None'}</b></div></div>
+      <div class="pills"><span class="pill s-expired">${c.expired} expired</span><span class="pill s-d30">${c.d30} due ≤ 30 d</span><span class="pill s-ok">${c.ok} valid</span></div>
+      <button class="btn ghost" data-prof="${esc(p.id)}">Open ${esc(p.name)} profile</button></article>`}).join('')+'</div>';
+  h+=`<section class="panel"><h2>Renewals by month</h2><div class="legend">${PR.map(p=>`<span><i style="background:${colorOf(p.id)}"></i>${ptag(p.id)} · ${esc(p.name)}</span>`).join('')}</div>${months(a)}</section>`;
+  const att=a.filter(v=>left(v)<=ALERT_DAYS);
+  h+=`<section class="panel"><h2>Needs attention · ${att.length}</h2>${att.length?vehTable(att,{sheet:true}):'<div class="empty">No permits are expired or due soon.</div>'}</section>`;
+  return h;
+}
+function renderProfiles(){
+  const p=PR[pIdx(prof)]||PR[0],l=byProf(p.id),shown=kf?l.filter(v=>state(left(v))===kf):l;
+  const tabs='<div class="toprow"><div class="stabs">'+PR.map(x=>`<button class="stab" data-sheet-tab="${esc(x.id)}" aria-selected="${x.id===p.id}"><small>${ptag(x.id)}</small>${esc(x.name)}</button>`).join('')+'<button class="stab add" data-newprof="1">+ New profile</button></div><span class="sp"></span><button class="btn ghost" data-nav="database">Database…</button></div>';
+  return tabs+kpis(l,true)+
+   `<section class="panel"><h2>Renewals by month · ${esc(p.name)}</h2>${months(l)}</section>`+
+   `<section class="panel"><div class="head"><div><h2>${esc(p.name)} · ${kf?LBL[kf]+' · ':''}${shown.length} vehicles</h2>${p.desc?`<div class="note" style="margin:2px 0 0">${esc(p.desc)}</div>`:''}</div><div class="btnrow"><button class="btn ghost" data-editprof="${esc(p.id)}">Edit profile</button><button class="btn" data-add="${esc(p.id)}">+ Add vehicle</button></div></div>${vehTable(shown,{})}<p class="note">Click a vehicle to open its profile, edit its details or mark it as sold.</p></section>`;
+}
+function renderOwners(){
+  const a=act(),n=o=>a.filter(v=>v.owner===o).length;
+  const names=[...new Set(a.map(v=>v.owner))].sort((x,y)=>n(y)-n(x)||x.localeCompare(y));
+  if(!names.includes(owner))owner=names[0]||'';
+  const cards='<div class="ocards">'+names.map(o=>{const ol=a.filter(v=>v.owner===o),c=counts(ol),sh=[...new Set(ol.map(v=>pname(v.fleet)))].join(' · ');
+    return `<button class="ocard" data-owner="${esc(o)}" aria-selected="${o===owner}"><b>${esc(o)}</b><span>${ol.length} vehicle${ol.length===1?'':'s'}</span><small>${esc(sh)}</small>${OID[o]?`<small>ID ${esc(OID[o])}</small>`:''}${c.expired?`<i class="badge">${c.expired} expired</i>`:c.d30?`<i class="badge warn">${c.d30} due soon</i>`:''}</button>`}).join('')+'</div>';
+  if(!names.length)return '<div class="empty">No vehicles yet.</div>';
+  const l=a.filter(v=>v.owner===owner),shown=kf?l.filter(v=>state(left(v))===kf):l;
+  return cards+'<div style="height:14px"></div>'+kpis(l,true)+
+   `<section class="panel"><div class="head"><h2>${esc(owner)} · ${kf?LBL[kf]+' · ':''}${shown.length} vehicles</h2><label style="display:grid;gap:2px;font-size:12px;color:var(--muted)">Owner ID number<input id="oidIn" data-oidfor="${esc(owner)}" value="${esc(OID[owner]||'')}" inputmode="numeric" placeholder="Not saved" style="min-width:170px"></label><button class="btn" data-add="${esc(l[0]?l[0].fleet:PR[0].id)}" data-owner-name="${esc(owner)}">+ Add vehicle</button></div>${vehTable(shown,{owner:false,sheet:true})}</section>`;
+}
+function renderArchive(){
+  const l=V.filter(v=>v.sold).sort((a,b)=>b.sold.date.localeCompare(a.sold.date));
+  const rows=l.map(v=>`<tr><td class="veh">${esc(v.name)}${v.year?`<small>Model ${v.year}</small>`:''}</td><td><span class="plate">${esc(v.plate)}</span></td><td>${esc(v.owner)}</td><td>${esc(pname(v.fleet))}</td><td class="num">${fmt(v.sold.date)}</td><td>${esc(v.sold.who||'—')}</td><td class="num">${fmt(v.exp)}</td><td style="white-space:nowrap"><button class="btn ghost" data-restore="${v.id}">Restore</button> <button class="btn ghost danger-t" data-del="${v.id}">${delId===v.id?'Confirm delete':'Delete'}</button></td></tr>`).join('');
+  return `<section class="panel" style="margin-top:0"><h2>Sold vehicles · ${l.length}</h2><p class="note" style="margin:-4px 0 12px">Sold vehicles are removed from every permit count and alert. Restore a vehicle if it was marked by mistake.</p>${l.length?`<div class="tablewrap"><table style="min-width:900px"><thead><tr><th>Vehicle</th><th>Plate</th><th>Owner</th><th>Profile</th><th>Sold on</th><th>Sold to / note</th><th>Permit was</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<div class="empty">No sold vehicles yet. Open a vehicle and choose Mark as sold.</div>'}</section>`;
+}
+function renderSearch(){
+  const t=q.toLowerCase().split(/\s+/).filter(Boolean);
+  const hit=v=>{const s=(v.name+' '+v.plate+' '+v.owner+' '+(v.note||'')+' '+pname(v.fleet)+' '+(v.year||'')+' '+(OID[v.owner]||'')).toLowerCase();return t.every(x=>s.includes(x))};
+  const l=act().filter(hit),sold=V.filter(v=>v.sold&&hit(v)).length;
+  return `<section class="panel" style="margin-top:0"><h2>${l.length} vehicle${l.length===1?'':'s'} match “${esc(q)}”</h2>${vehTable(l,{sheet:true})}${sold?`<p class="note">${sold} sold vehicle${sold===1?'':'s'} also match. <a href="#archive" data-nav="archive" style="color:var(--accent)">View in Archive</a></p>`:''}</section>`;
+}
+function renderDatabase(){
+  const meta=curMeta(),nAct=act().length,nSold=V.length-nAct;
+  const cnt=id=>{const d=dbData(id);return (d.vehicles||[]).filter(v=>!v.sold).length};
+  const fopts=sel=>'<option value="">No folder</option>'+IDX.folders.map(f=>`<option value="${f.id}"${sel===f.id?' selected':''}>${esc(f.name)}</option>`).join('');
+  const rowsFor=fid=>IDX.dbs.filter(d=>(d.folder||null)===fid).map(d=>{const on=d.id===IDX.active;
+    return `<div class="dbrow ${on?'on':''}"><div><b>${esc(d.name)}</b>${on?'<span class="pill s-ok">Open now</span>':''}<small>${cnt(d.id)} vehicles · saved ${when(d.updated)}</small></div><div class="btnrow">${on?'':`<button class="btn ghost" data-db-open="${d.id}">Open</button>`}<select data-move="${d.id}" aria-label="Move ${esc(d.name)} to folder">${fopts(d.folder||'')}</select><button class="btn ghost danger-t" data-db-del="${d.id}">${delDbId===d.id?'Confirm delete':'Delete'}</button></div></div>`}).join('');
+  const groups=[{id:null,name:'No folder'},...IDX.folders].map(f=>{const n=IDX.dbs.filter(d=>(d.folder||null)===f.id).length;
+    if(!f.id&&!n&&IDX.folders.length)return '';
+    return `<div class="fhead"><h3>${esc(f.name)}<small>${n} database${n===1?'':'s'}</small></h3>${f.id?`<button class="btn ghost danger-t" data-fdel="${f.id}">Delete folder</button>`:''}</div>${n?rowsFor(f.id):'<div class="note" style="margin:0">Empty folder.</div>'}`}).join('');
+  return `<section class="panel" style="margin-top:0"><div class="head"><div><h2 style="margin:0">Current database</h2><div style="font:700 22px var(--font-display);margin-top:4px;overflow-wrap:anywhere">${esc(meta.name)}</div><div class="note" style="margin:2px 0 0">Saved ${when(lastSaved)} · ${PR.length} profiles · ${nAct} vehicles · ${nSold} sold</div></div>
+    <div class="btnrow"><button class="btn" data-db="save">Save</button><button class="btn ghost" data-db="saveas">Save as…</button><button class="btn ghost" data-db="import">Import…</button><button class="btn ghost" data-db="export">Export…</button><button class="btn ghost" data-db="changes">Apply site changes…</button><button class="btn ghost" data-db="ids">Owner IDs…</button>${NATIVE?'<button class="btn ghost" data-db="shared">Save backup file…</button><button class="btn ghost" data-db="share">Share backup…</button>':'<button class="btn ghost" data-db="shared">Save to shared folder…</button>'}</div></div>
+    <p class="note" style="margin:0">Every change is saved automatically in this browser. Save records the current state, and Save as keeps a separate copy under a new name and folder. Import reads a .json backup or an Excel / CSV sheet; each Excel sheet becomes a profile.</p></section>
+  <section class="panel"><div class="head"><h2>Databases and folders</h2><div class="btnrow"><input id="nf" placeholder="New folder name" aria-label="New folder name"><button class="btn ghost" data-db="newfolder">Create folder</button><button class="btn ghost" data-db="newdb">New empty database</button><button class="btn ghost" data-db="tofolder">${NATIVE?'Save all databases to one file…':'Save all to a folder on this computer…'}</button></div></div>${groups}</section>`;
+}
+
+/* ---------- shell ---------- */
+const TITLES={datacheck:['Data check','Tracker dates compared with the MOI site'],home:['Overview','All profiles together'],profiles:['Profiles','One profile at a time, or create a new one'],owners:['Owners','Pick an owner to see all of their vehicles'],archive:['Archive','Vehicles marked as sold'],print:['Print report','Choose the fields, preview the page, then print or copy'],database:['Database','Save, open, import and export your data']};
+function renderNav(){
+  const item=(p,l,c)=>`<button class="nv" data-nav="${p}" aria-current="${page===p&&!q?'page':'false'}">${l}${c!==undefined?`<b${(p==='home'||p==='datacheck')?' class="red"':''}>${c}</b>`:''}</button>`;
+  const al=alertLists(),an=al.exp.length+al.soon.length;
+  g('nav').innerHTML=item('home','Home',an||undefined)+item('profiles','Profiles')+item('owners','Owners')+'<div class="nvl">Other</div>'+item('archive','Archive',V.filter(v=>v.sold).length)+item('datacheck','Data check',mismatches().length||undefined)+item('print','Print')+item('database','Database');
+  g('dbline').innerHTML=`Database<b>${esc(curMeta().name)}</b>Saved ${new Date(lastSaved).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}`;
+}
+function render(){
+  bridgeChanged();
+  if(pIdx(prof)<0)prof=PR[0].id;
+  renderNav();renderAlerts();
+  const pr=page==='print'&&!q;
+  g('pg-print').hidden=!pr;g('view').hidden=pr;
+  const t=q?['Search results','Across all profiles']:TITLES[page];
+  g('ttl').textContent=t[0];g('sub').textContent=t[1];
+  if(pr){renderReport();return}
+  g('view').innerHTML=q?renderSearch():({home:renderHome,profiles:renderProfiles,owners:renderOwners,archive:renderArchive,database:renderDatabase,datacheck:renderDataCheck}[page])();
+}
+function hashFor(){return page==='profiles'?'profiles-'+prof.toLowerCase():page}
+function setHash(){try{location.hash=hashFor()}catch(e){}}
+function go(p){page=p;kf='';q='';g('gs').value='';setHash();render();window.scrollTo(0,0)}
+function readHash(){const h=location.hash.slice(1);
+  if(h.indexOf('profiles')===0){page='profiles';const k=h.slice(9),p=PR.find(x=>x.id.toLowerCase()===k);if(p)prof=p.id}
+  else if(['home','owners','archive','print','database','datacheck'].includes(h))page=h}
+addEventListener('hashchange',()=>{readHash();render()});
+g('gs').addEventListener('input',()=>{q=g('gs').value.trim();render()});
+g('gs').addEventListener('keydown',e=>{if(e.key==='Escape'){g('gs').value='';q='';render()}});
+function toast(m){const t=g('toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,4200)}
+const closeAll=()=>['ovr','ovp','ov2','ovd','ovx','ovc','ovi','ovm'].forEach(i=>g(i).hidden=true);
+
+document.addEventListener('click',e=>{
+  const t=e.target;let el;
+  if(el=t.closest('[data-alert-go]')){go('home');setTimeout(()=>{const x=document.querySelector('#view .panel:last-of-type');if(x)x.scrollIntoView({behavior:'smooth'})},50);return}
+  if(el=t.closest('[data-nav]')){e.preventDefault();go(el.dataset.nav);return}
+  if(el=t.closest('[data-prof]')){prof=el.dataset.prof;go('profiles');return}
+  if(el=t.closest('[data-sheet-tab]')){prof=el.dataset.sheetTab;kf='';setHash();render();return}
+  if(el=t.closest('[data-newprof]')){openProfDlg(null);return}
+  if(el=t.closest('[data-editprof]')){openProfDlg(el.dataset.editprof);return}
+  if(el=t.closest('[data-owner]')){owner=el.dataset.owner;kf='';render();return}
+  if(el=t.closest('[data-kf]')){kf=kf===el.dataset.kf?'':el.dataset.kf;render();return}
+  if(el=t.closest('[data-th]')){const k=el.dataset.th;if(sortKey===k)sortDir*=-1;else{sortKey=k;sortDir=1}render();return}
+  if(el=t.closest('[data-add]')){openProfile(null,el.dataset.add,el.dataset.ownerName||'');return}
+  if(el=t.closest('[data-r]')){openRenew(V.find(v=>v.id==el.dataset.r));return}
+  if(el=t.closest('[data-restore]')){const v=V.find(x=>x.id==el.dataset.restore);delete v.sold;save();render();toast(v.name+' restored to '+pname(v.fleet));return}
+  if(el=t.closest('[data-del]')){const id=+el.dataset.del;if(delId===id){V=V.filter(x=>x.id!==id);delId=null;save();render()}else{delId=id;render()}return}
+  if(el=t.closest('[data-dcf]')){dcf=dcf===el.dataset.dcf?'':el.dataset.dcf;render();return}
+  if(el=t.closest('[data-dc-use]')){const v=V.find(x=>x.id==el.dataset.dcUse),c=v&&getSC()[String(v.plate).trim()];if(v&&c){applySite(v,c.site);save();render();toast(v.name+' updated to '+fmt(c.site))}return}
+  if(el=t.closest('[data-dc]')){let n=0;mismatches().forEach(r=>{applySite(r.v,r.c.site);n++});save();render();toast(n+' vehicle'+(n===1?'':'s')+' updated to the MOI site dates');return}
+  if(el=t.closest('[data-db]')){dbAction(el.dataset.db);return}
+  if(el=t.closest('[data-db-open]')){openDb(el.dataset.dbOpen);return}
+  if(el=t.closest('[data-db-del]')){deleteDb(el.dataset.dbDel);return}
+  if(el=t.closest('[data-fdel]')){const f=el.dataset.fdel;IDX.dbs.forEach(d=>{if(d.folder===f)d.folder=null});IDX.folders=IDX.folders.filter(x=>x.id!==f);lsSet('fleet-idx',IDX);render();toast('Folder deleted. Its databases moved to No folder.');return}
+  if(el=t.closest('tr[data-id]')){openProfile(V.find(v=>v.id==el.dataset.id))}
+});
+document.addEventListener('change',e=>{
+  if(e.target&&e.target.id==='oidIn'){const o=e.target.dataset.oidfor,q=e.target.value.replace(/\D/g,'');if(q)OID[o]=q;else delete OID[o];save();render();toast('ID for '+o+(q?' saved':' removed'));return}
+  if(e.target&&e.target.id==='alertDays'){ALERT_DAYS=parseInt(e.target.value,10)||30;try{localStorage.setItem('fleet-alert-days',String(ALERT_DAYS))}catch(x){}render();return}
+  const s=e.target.closest&&e.target.closest('[data-move]');
+  if(s){const d=IDX.dbs.find(x=>x.id===s.dataset.move);if(d){d.folder=s.value||null;lsSet('fleet-idx',IDX);render();toast('Moved '+d.name)}}
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&e.target.matches&&e.target.matches('tr[data-id]'))openProfile(V.find(v=>v.id==e.target.dataset.id));
+  if(e.key==='Escape')closeAll();
+});
+['ovr','ovp','ov2','ovd','ovx','ovc','ovi'].forEach(i=>g(i).addEventListener('click',e=>{if(e.target===g(i))g(i).hidden=true}));
+
+/* ---------- renew dialog ---------- */
+let renewing=null;
+function openRenew(v){renewing=v;g('rn-title').textContent='Renew '+v.name+' · '+v.plate;
+  const d=pd(v.exp),b=d<T0?T0:d;g('rn-date').value=iso(new Date(b.getFullYear()+1,b.getMonth(),b.getDate()));g('ovr').hidden=false;g('rn-date').focus()}
+g('rform').onsubmit=e=>{e.preventDefault();if(g('rn-date').value){renewing.exp=g('rn-date').value;save();g('ovr').hidden=true;render();toast(renewing.name+' renewed to '+fmt(renewing.exp))}};
+g('rn-cancel').onclick=()=>g('ovr').hidden=true;
+
+/* ---------- create / edit profile ---------- */
+let editingProf=null;
+function openProfDlg(id){
+  editingProf=id?PR.find(p=>p.id===id):null;delProf=false;
+  g('pp-title').textContent=editingProf?'Edit profile':'New profile';
+  g('pp-name').value=editingProf?editingProf.name:'';g('pp-desc').value=editingProf?editingProf.desc||'':'';
+  g('pp-del').hidden=!editingProf;g('pp-del').textContent='Delete profile';
+  g('ovp').hidden=false;g('pp-name').focus();
+}
+g('ppform').onsubmit=e=>{e.preventDefault();
+  const name=g('pp-name').value.trim();if(!name)return;
+  if(editingProf){editingProf.name=name;editingProf.desc=g('pp-desc').value.trim();toast('Saved '+name)}
+  else{const p={id:rid('p'),name,desc:g('pp-desc').value.trim()};PR.push(p);prof=p.id;page='profiles';kf='';toast('Profile '+name+' created. Add its first vehicle.')}
+  save();g('ovp').hidden=true;setHash();render()};
+g('pp-cancel').onclick=()=>g('ovp').hidden=true;
+g('pp-del').onclick=()=>{
+  if(V.some(v=>v.fleet===editingProf.id)){toast('Move or delete this profile’s vehicles first (including sold ones).');return}
+  if(PR.length<2){toast('Keep at least one profile.');return}
+  if(!delProf){delProf=true;g('pp-del').textContent='Confirm delete';return}
+  PR=PR.filter(p=>p.id!==editingProf.id);save();g('ovp').hidden=true;fixState();setHash();render();toast('Profile deleted')};
+
+/* ---------- vehicle profile dialog (edit, add, sold) ---------- */
+let editing=null;
+function openProfile(v,fleet,ownerName){
+  editing=v||null;const isNew=!v;
+  g('p-title').textContent=isNew?'Add vehicle':'Vehicle profile';
+  g('p-fleet').innerHTML=PR.map(p=>`<option value="${esc(p.id)}">${ptag(p.id)} · ${esc(p.name)}</option>`).join('');
+  g('p-name').value=v?v.name:'';g('p-plate').value=v?v.plate:'';g('p-owner').value=v?v.owner:(ownerName||'');
+  g('p-year').value=v&&v.year?v.year:'';g('p-exp').value=v?v.exp:'';g('p-fleet').value=v?v.fleet:(fleet||PR[0].id);g('p-note').value=v&&v.note?v.note:'';g('p-oid').value=OID[g('p-owner').value.trim()]||'';
+  g('owner-list').innerHTML=[...new Set(V.map(x=>x.owner))].sort().map(o=>`<option value="${esc(o)}">`).join('');
+  if(v){const d=left(v),s=state(d);g('p-status').innerHTML=`<span class="pill s-${s}">${statusText(v)}</span><span class="num">${d<0?(-d)+' days overdue':d+' days left'}</span>`}else g('p-status').innerHTML='';
+  g('p-sell').hidden=isNew;g('p-save').textContent=isNew?'Add vehicle':'Save changes';
+  g('sellbox').hidden=true;g('pacts').hidden=false;g('ov2').hidden=false;g('p-name').focus();
+}
+function applyEdits(v){v.name=g('p-name').value.trim()||v.name||'New vehicle';v.plate=g('p-plate').value.trim()||'—';v.owner=g('p-owner').value.trim()||'—';{const q=g('p-oid').value.replace(/\D/g,'');if(v.owner!=='—'){if(q)OID[v.owner]=q;else delete OID[v.owner]}}v.year=parseInt(g('p-year').value,10)||null;if(g('p-exp').value)v.exp=g('p-exp').value;v.fleet=g('p-fleet').value;v.note=g('p-note').value.trim()}
+g('pform').onsubmit=e=>{e.preventDefault();
+  if(editing){applyEdits(editing);toast('Saved '+editing.name)}
+  else{const v={id:Math.max(0,...V.map(x=>x.id))+1};applyEdits(v);V.push(v);toast(v.name+' added to '+pname(v.fleet))}
+  save();g('ov2').hidden=true;render()};
+g('p-cancel').onclick=()=>g('ov2').hidden=true;
+g('p-owner').addEventListener('change',()=>{const q=OID[g('p-owner').value.trim()];if(q)g('p-oid').value=q});
+g('p-sell').onclick=()=>{g('s-date').value=iso(T0);g('s-who').value='';g('sellbox').hidden=false;g('pacts').hidden=true;g('s-date').focus()};
+g('s-cancel').onclick=()=>{g('sellbox').hidden=true;g('pacts').hidden=false};
+g('s-confirm').onclick=()=>{applyEdits(editing);editing.sold={date:g('s-date').value||iso(T0),who:g('s-who').value.trim()};save();g('ov2').hidden=true;render();toast(editing.name+' moved to Archive')};
+
+/* ---------- database actions ---------- */
+function addDb(name,folder,data,open){
+  const id=rid('d');lsSet('fleet-db-'+id,data);IDX.dbs.push({id,name,folder:folder||null,updated:Date.now()});
+  if(open){persistCurrentBeforeSwitch();IDX.active=id;PR=data.profiles;V=data.vehicles;OID=data.ownerIds||{};fixState();lastSaved=Date.now()}
+  lsSet('fleet-idx',IDX);return id}
+function persistCurrentBeforeSwitch(){lsSet('fleet-db-'+IDX.active,{profiles:PR,vehicles:V,ownerIds:OID})}
+function openDb(id){
+  persist();const d=lsGet('fleet-db-'+id);if(!d||!d.profiles){toast('Could not open that database.');return}
+  IDX.active=id;PR=d.profiles;V=d.vehicles;OID=d.ownerIds||{};lsSet('fleet-idx',IDX);fixState();lastSaved=(IDX.dbs.find(x=>x.id===id)||{}).updated||Date.now();render();toast('Opened '+curMeta().name)}
+function deleteDb(id){
+  if(IDX.dbs.length<2){toast('Keep at least one database.');return}
+  if(delDbId!==id){delDbId=id;render();return}
+  delDbId=null;
+  if(id===IDX.active){const other=IDX.dbs.find(d=>d.id!==id);const d=lsGet('fleet-db-'+other.id);IDX.active=other.id;PR=d.profiles;V=d.vehicles;OID=d.ownerIds||{};fixState()}
+  IDX.dbs=IDX.dbs.filter(d=>d.id!==id);try{localStorage.removeItem('fleet-db-'+id)}catch(e){}
+  lsSet('fleet-idx',IDX);render();toast('Database deleted')}
+function dbAction(a){
+  if(a==='save'){persist();render();toast('Saved '+curMeta().name)}
+  else if(a==='saveas')openDbDlg('saveas',curMeta().name+' copy',null);
+  else if(a==='newdb')openDbDlg('newdb','New database',null);
+  else if(a==='import')g('imp').click();
+  else if(a==='export')openExport();
+  else if(a==='changes')openChanges();
+  else if(a==='ids')openIds();
+  else if(a==='shared')saveToSharedFolder();
+  else if(a==='newfolder'){const n=(g('nf').value||'').trim();if(!n){toast('Type a folder name first.');return}
+    if(IDX.folders.some(f=>f.name.toLowerCase()===n.toLowerCase())){toast('That folder already exists.');return}
+    IDX.folders.push({id:rid('f'),name:n});lsSet('fleet-idx',IDX);render();toast('Folder '+n+' created')}
+  else if(a==='tofolder')saveAllToComputer();
+  else if(a==='share')shareBackup();
+}
+/* save-as / new / import dialog */
+let dlg=null;
+function fillFolderSelect(sel){g('d-folder').innerHTML='<option value="">No folder</option>'+IDX.folders.map(f=>`<option value="${f.id}"${sel===f.id?' selected':''}>${esc(f.name)}</option>`).join('')}
+function openDbDlg(mode,defName,data){
+  dlg={mode,data};
+  g('d-title').textContent={saveas:'Save as…',newdb:'New empty database',import:'Import database'}[mode];
+  g('d-sum').textContent=data?(data.profiles.length+' profiles · '+data.vehicles.length+' vehicles found'):(mode==='saveas'?'Keeps this database as it is and continues in the new copy.':'Starts with one empty profile.');
+  g('d-modebox').hidden=mode!=='import';g('d-modebox').style.display=mode==='import'?'grid':'none';
+  g('d-new').checked=true;g('d-fields').style.display='grid';
+  g('d-name').value=defName;g('d-nf').value='';fillFolderSelect(curMeta().folder||'');
+  g('d-ok').textContent=mode==='import'?'Import':mode==='newdb'?'Create':'Save';
+  g('ovd').hidden=false;g('d-name').focus();
+}
+document.querySelectorAll('input[name=d-mode]').forEach(r=>r.addEventListener('change',()=>{g('d-fields').style.display=g('d-merge').checked?'none':'grid';g('d-name').required=!g('d-merge').checked}));
+function folderFromDlg(){const nf=g('d-nf').value.trim();
+  if(nf){let f=IDX.folders.find(x=>x.name.toLowerCase()===nf.toLowerCase());if(!f){f={id:rid('f'),name:nf};IDX.folders.push(f)}return f.id}
+  return g('d-folder').value||null}
+function mergeInto(data){
+  const map={};data.profiles.forEach(p=>{let m=PR.find(x=>x.name.toLowerCase()===p.name.toLowerCase());if(!m){m={id:rid('p'),name:p.name,desc:p.desc||''};PR.push(m)}map[p.id]=m.id});
+  let id=Math.max(0,...V.map(x=>x.id));data.vehicles.forEach(v=>{V.push({...v,id:++id,fleet:map[v.fleet]||PR[0].id})});Object.entries(data.ownerIds||{}).forEach(([k,v])=>{if(!OID[k])OID[k]=v});
+  save();}
+g('dform').onsubmit=e=>{e.preventDefault();
+  const name=g('d-name').value.trim()||'Untitled database';
+  if(dlg.mode==='import'&&g('d-merge').checked){mergeInto(dlg.data);g('ovd').hidden=true;render();toast(dlg.data.vehicles.length+' vehicles added to this database');return}
+  const folder=folderFromDlg();
+  if(dlg.mode==='saveas'){persist();addDb(name,folder,{profiles:clone(PR),vehicles:clone(V),ownerIds:clone(OID)},true)}
+  else if(dlg.mode==='newdb'){persist();addDb(name,folder,{profiles:[{id:rid('p'),name:'Profile 1',desc:''}],vehicles:[]},true)}
+  else{persist();addDb(name,folder,dlg.data,true)}
+  g('ovd').hidden=true;page='database';setHash();render();toast('Opened '+name)};
+g('d-cancel').onclick=()=>g('ovd').hidden=true;
+
+/* ---------- import ---------- */
+function toIso(x){
+  if(x==null||x==='')return null;
+  if(x instanceof Date&&!isNaN(x)){const d=new Date(x.getTime()+12*36e5);return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0')}
+  if(typeof x==='number'){return toIso(new Date(Math.round((x-25569)*864e5)))}
+  const s=String(x).trim();let m;
+  if(m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');
+  if(m=s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/))return m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');
+  const t=Date.parse(s);return isNaN(t)?null:iso(new Date(t));
+}
+const capFirst=s=>{s=String(s==null?'':s).trim();return s?s.charAt(0).toUpperCase()+s.slice(1):'—'};
+function normData(raw){
+  const profiles=(Array.isArray(raw.profiles)?raw.profiles:[]).map(p=>({id:String(p.id||rid('p')),name:String(p.name||'Profile'),desc:String(p.desc||'')}));
+  const vs=[];let n=0;
+  (raw.vehicles||[]).forEach(v=>{
+    const exp=toIso(v.exp);if(!v||!v.name||!exp)return;
+    const fid=String(v.fleet==null?'':v.fleet);
+    if(fid&&!profiles.some(p=>p.id===fid))profiles.push({id:fid,name:fid,desc:''});
+    const o={id:++n,fleet:fid,name:String(v.name).trim(),plate:String(v.plate==null?'—':v.plate).trim()||'—',exp,owner:capFirst(v.owner),year:parseInt(v.year,10)||null};
+    if(v.note)o.note=String(v.note);
+    if(v.sold&&v.sold.date)o.sold={date:toIso(v.sold.date)||iso(T0),who:String(v.sold.who||'')};
+    vs.push(o)});
+  if(!profiles.length)profiles.push({id:rid('p'),name:'Profile 1',desc:''});
+  vs.forEach(v=>{if(!v.fleet)v.fleet=profiles[0].id});
+  const ownerIds={};if(raw.ownerIds&&typeof raw.ownerIds==='object')Object.entries(raw.ownerIds).forEach(([k,v])=>{const d=String(v).replace(/\D/g,'');if(d)ownerIds[k]=d});
+  return {profiles,vehicles:vs,ownerIds};
+}
+function fromWorkbook(wb){
+  const profiles=[],vehicles=[];
+  wb.SheetNames.forEach(sn=>{
+    const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null});
+    let hi=-1;for(let i=0;i<Math.min(rows.length,12);i++){if((rows[i]||[]).some(c=>/expir|expire/i.test(String(c||''))))  {hi=i;break}}
+    if(hi<0)return;
+    const H=rows[hi].map(c=>String(c==null?'':c).trim().toLowerCase());
+    const find=f=>H.findIndex(f);
+    const cExp=find(h=>/expir|expire/.test(h)&&!/remain/.test(h)),cName=find(h=>/vehicle|details|^name$|^car$/.test(h)),cPlate=find(h=>/^number$|plate/.test(h)),cOwner=find(h=>/^owner$/.test(h)),cYear=find(h=>/^model$|year/.test(h)),cNote=find(h=>/note|remark/.test(h));
+    if(cExp<0||cName<0)return;
+    const id=rid('p');profiles.push({id,name:sn,desc:'Imported from '+sn});
+    rows.slice(hi+1).forEach(r=>{if(!r)return;const nm=r[cName],ex=toIso(r[cExp]);if(!nm||!ex)return;
+      vehicles.push({fleet:id,name:String(nm).replace(/\s+/g,' ').trim(),plate:cPlate>=0&&r[cPlate]!=null?String(r[cPlate]).trim():'—',exp:ex,owner:cOwner>=0?r[cOwner]:'',year:cYear>=0?r[cYear]:null,note:cNote>=0?r[cNote]:''})})});
+  if(!vehicles.length)throw new Error('No vehicle rows found. The sheet needs columns for the vehicle and the permit expiry date.');
+  return normData({profiles,vehicles});
+}
+function fromCsvRows(wb){return fromWorkbook(wb)}
+async function parseFile(file){
+  const ext=(file.name.split('.').pop()||'').toLowerCase(),base=file.name.replace(/\.[^.]+$/,'');
+  if(ext==='json'){
+    const j=JSON.parse(await file.text());
+    if(j&&j.type==='all'&&Array.isArray(j.databases))return {bundle:j.databases.map(d=>({name:d.name||'Database',folder:d.folder||null,data:normData(d)}))};
+    if(Array.isArray(j))return {name:base,data:normData({vehicles:j})};
+    return {name:j.name||base,data:normData(j)};
+  }
+  if(!window.XLSX)throw new Error('The Excel reader could not load. Check your connection or import a .json file.');
+  const wb=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true});
+  return {name:base,data:fromWorkbook(wb)};
+}
+g('imp').addEventListener('change',async()=>{
+  const f=g('imp').files[0];g('imp').value='';if(!f)return;
+  try{
+    const r=await parseFile(f);
+    if(r.bundle){
+      let n=0;persist();
+      r.bundle.forEach(b=>{let fid=null;if(b.folder){let fo=IDX.folders.find(x=>x.name.toLowerCase()===b.folder.toLowerCase());if(!fo){fo={id:rid('f'),name:b.folder};IDX.folders.push(fo)}fid=fo.id}addDb(b.name,fid,b.data,false);n++});
+      lsSet('fleet-idx',IDX);page='database';setHash();render();toast(n+' databases imported');return}
+    openDbDlg('import',r.name,r.data);
+  }catch(err){toast('Import failed: '+(err&&err.message?err.message:'unreadable file'))}
+});
+
+/* ---------- owner ID numbers ---------- */
+function openIds(){g('i-text').value='';g('i-prev').style.color='';g('i-prev').textContent=Object.keys(OID).length+' owners have an ID saved in this database.';g('ovi').hidden=false;g('i-text').focus()}
+g('iform').onsubmit=e=>{e.preventDefault();
+  try{const j=JSON.parse(g('i-text').value.trim());const o=j.owners||j.ownerIds||j;let n=0;
+    Object.entries(o).forEach(([k,v])=>{const d=String(v).replace(/\D/g,'');if(d){const ex=Object.keys(OID).find(x=>x.toLowerCase()===k.toLowerCase())||k;OID[ex]=d;n++}});
+    if(!n)throw new Error('none');save();g('ovi').hidden=true;render();toast(n+' owner IDs saved')}
+  catch(err){g('i-prev').style.color='var(--bad)';g('i-prev').textContent='Could not read that. Paste the contents of owner-ids.json.'}};
+g('i-cancel').onclick=()=>g('ovi').hidden=true;
+
+/* ---------- data check: tracker dates compared with the MOI site (from the helper) ---------- */
+const getSC=()=>lsGet('fleet-sc-'+IDX.active)||{};
+const setSC=o=>lsSet('fleet-sc-'+IDX.active,o);
+let dcf='',pendingItems=[];
+function checkRows(){const sc=getSC();return act().map(v=>{const c=sc[String(v.plate).trim()];return {v,c,st:!c?'none':c.site===v.exp?'match':'diff'}})}
+const mismatches=()=>checkRows().filter(r=>r.st==='diff');
+function applySite(v,nd){const note='MOI site check '+fmt(iso(T0))+': expiry '+fmt(v.exp)+' to '+fmt(nd);v.note=v.note?v.note+' · '+note:note;v.exp=nd}
+function renderDataCheck(){
+  const rows=checkRows(),n={match:0,diff:0,none:0};rows.forEach(r=>n[r.st]++);
+  const tile=(k,cls,l,h)=>`<button class="kpi ${cls}" data-dcf="${k}" aria-pressed="${dcf===k}"><span class="l">${l}</span><span class="n">${n[k]}</span><span class="h">${h}</span></button>`;
+  const ord={diff:0,none:1,match:2};
+  const shown=rows.filter(r=>!dcf||r.st===dcf).sort((a,b)=>(ord[a.st]-ord[b.st])||a.v.exp.localeCompare(b.v.exp));
+  const pill=r=>r.st==='diff'?'<span class="pill s-d30">Mismatch</span>':r.st==='match'?'<span class="pill s-ok">Match</span>':'<span class="pill" style="background:var(--surface2);color:var(--muted)">Not checked</span>';
+  const body=shown.map(r=>{const v=r.v,c=r.c,dd=c?Math.round((pd(c.site)-pd(v.exp))/DAY):null;
+    return `<tr><td class="veh">${esc(v.name)}</td><td><span class="plate">${esc(v.plate)}</span></td><td>${esc(v.owner)}</td><td class="num">${fmt(v.exp)}</td><td class="num">${c?'<b>'+fmt(c.site)+'</b>':'—'}</td><td class="num">${dd===null?'—':dd===0?'0 days':(dd>0?'+':'')+dd+' days'}</td><td>${pill(r)}</td><td class="num">${c&&c.checked?fmt(String(c.checked).slice(0,10)):'—'}</td><td>${r.st==='diff'?`<button class="btn ghost" data-dc-use="${v.id}">Use site date</button>`:''}</td></tr>`}).join('');
+  return `<div class="kpis" style="grid-template-columns:repeat(4,minmax(0,1fr))"><div class="kpi"><span class="l">Vehicles</span><span class="n">${rows.length}</span><span class="h">In this database</span></div>${tile('match','good','Match','Same date as the site')}${tile('diff','warn','Mismatch','Site date is different')}${tile('none','','Not checked','Not searched on MOI yet')}</div>
+  <section class="panel"><div class="head"><h2>${dcf?({match:'Matches',diff:'Mismatches',none:'Not checked yet'}[dcf]):'All vehicles'} · ${shown.length}</h2><div class="btnrow"><button class="btn ghost" data-db="changes">Import helper data…</button><button class="btn" data-dc="all"${n.diff?'':' disabled'}>Use site date for all mismatches (${n.diff})</button></div></div>
+  ${shown.length?`<div class="tablewrap"><table style="min-width:900px"><thead><tr><th>Vehicle</th><th>Plate</th><th>Owner</th><th>Tracker expiry</th><th>MOI site date</th><th>Difference</th><th>Result</th><th>Checked</th><th></th></tr></thead><tbody>${body}</tbody></table></div>`:'<div class="empty">Nothing to show.</div>'}
+  <p class="note">The MOI site date is treated as the real one. A vehicle appears as checked after you search its plate on the MOI page with the helper open. Press Import helper data and choose the shared folder to load the latest results.</p></section>`;
+}
+function openChanges(){g('c-text').value='';g('c-prev').innerHTML='';g('c-ok').disabled=true;g('c-apply').disabled=true;pendingItems=[];g('ovc').hidden=false;g('c-text').focus()}
+function itemsFrom(j){
+  const out={},add=(plate,name,site,checked)=>{const d=toIso(site);const k=String(plate==null?'':plate).trim();if(k&&d)out[k]={plate:k,name:name||'',site:d,checked:checked||new Date().toISOString()}};
+  (Array.isArray(j.checks)?j.checks:[]).forEach(c=>add(c.plate,c.name,c.site,c.checked));
+  (Array.isArray(j.changes)?j.changes:[]).forEach(c=>add(c.plate,c.name,c.new,c.when));
+  return Object.values(out)}
+function findV(it){const vs=act().filter(v=>String(v.plate).trim()===it.plate);return vs.length>1?(vs.find(x=>x.name===it.name)||vs[0]):vs[0]}
+function previewChanges(){
+  const t=g('c-text').value.trim();pendingItems=[];g('c-ok').disabled=true;g('c-apply').disabled=true;
+  if(!t){g('c-prev').innerHTML='';return}
+  let j;try{j=JSON.parse(t)}catch(e){g('c-prev').innerHTML='<div class="note" style="color:var(--bad)">That is not valid helper data. Choose helper-database.json again, or copy it again from the extension.</div>';return}
+  pendingItems=itemsFrom(j).map(it=>({it,v:findV(it)}));
+  if(!pendingItems.length){g('c-prev').innerHTML='<div class="note">No site dates found in that data yet. Search a plate on the MOI page first.</div>';return}
+  let m=0,d=0,nf=0;
+  const rows=pendingItems.map(({it,v})=>{
+    if(!v){nf++;return `<tr><td>${esc(it.name||it.plate)}</td><td colspan="3">Not found in this database</td></tr>`}
+    if(v.exp===it.site){m++;return `<tr><td>${esc(v.name)} · ${esc(v.plate)}</td><td>${fmt(v.exp)}</td><td>${fmt(it.site)}</td><td>Match</td></tr>`}
+    d++;return `<tr><td>${esc(v.name)} · ${esc(v.plate)}</td><td>${fmt(v.exp)}</td><td><b>${fmt(it.site)}</b></td><td><b>Mismatch</b></td></tr>`}).join('');
+  g('c-prev').innerHTML=`<div class="note" style="margin:0">${m} match · ${d} mismatch${nf?' · '+nf+' not found':''}</div><div class="tablewrap"><table style="min-width:0"><thead><tr><th>Vehicle</th><th>Tracker</th><th>MOI site</th><th>Result</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  g('c-ok').disabled=!pendingItems.some(x=>x.v);g('c-apply').disabled=!d;g('c-apply').textContent='Save and use site dates ('+d+')';
+}
+g('c-text').addEventListener('input',previewChanges);
+g('c-cancel').onclick=()=>g('ovc').hidden=true;
+g('c-file').onclick=()=>g('hfile').click();
+g('c-dir').onclick=()=>g('hdir').click();
+g('hfile').addEventListener('change',async()=>{const f=g('hfile').files[0];g('hfile').value='';if(f){g('c-text').value=await f.text();previewChanges()}});
+g('hdir').addEventListener('change',async()=>{
+  const fs=[...g('hdir').files];g('hdir').value='';
+  const f=fs.find(x=>/(^|\/)helper-database\.json$/i.test(x.webkitRelativePath||x.name));
+  if(!f){g('c-prev').innerHTML='<div class="note" style="color:var(--bad)">helper-database.json was not found in that folder. In the Chrome extension press Sync now first.</div>';return}
+  g('c-text').value=await f.text();previewChanges()});
+function saveItems(applyAll){
+  const sc=getSC();let saved=0,applied=0;
+  pendingItems.forEach(({it,v})=>{if(!v)return;sc[it.plate]={name:v.name,site:it.site,checked:it.checked};saved++;if(applyAll&&v.exp!==it.site){applySite(v,it.site);applied++}});
+  setSC(sc);if(applied)save();g('ovc').hidden=true;go('datacheck');
+  toast(applied?applied+' date'+(applied===1?'':'s')+' updated from the MOI site':saved+' site check'+(saved===1?'':'s')+' saved. Mismatches are listed first.')}
+g('cform').onsubmit=e=>{e.preventDefault();saveItems(false)};
+g('c-apply').onclick=()=>saveItems(true);
+async function saveToSharedFolder(){
+  persist();const txt=exportText('json');
+  try{const root=await showDirectoryPicker({mode:'readwrite'});const fh=await root.getFileHandle('tracker-database.json',{create:true});const w=await fh.createWritable();await w.write(txt);await w.close();toast('Saved tracker-database.json in the folder “'+root.name+'”. In the Chrome extension press Sync now.')}
+  catch(e){if(e&&e.name==='AbortError')return;await copyText(txt);toast('This page is not allowed to write to your folder here, so the data was copied. Paste it into a file named tracker-database.json in the shared folder.')}
+}
+
+/* ---------- export ---------- */
+function curName(){return curMeta().name}
+function exportText(kind){
+  const head=['Profile','Vehicle','Plate','Owner','Model year','Permit expiry','Status','Notes','Sold on','Sold to','Owner ID'];
+  const row=v=>[pname(v.fleet),v.name,v.plate,v.owner,v.year||'',v.exp,v.sold?'Sold':statusText(v),v.note||'',v.sold?v.sold.date:'',v.sold?(v.sold.who||''):'',OID[v.owner]||''];
+  if(kind==='json')return JSON.stringify({app:'fleet-permit-tracker',version:2,name:curName(),exported:iso(T0),profiles:PR,vehicles:V,ownerIds:OID},null,2);
+  if(kind==='all'){persist();return JSON.stringify({app:'fleet-permit-tracker',version:2,type:'all',exported:iso(T0),databases:IDX.dbs.map(d=>{const x=dbData(d.id),f=IDX.folders.find(f=>f.id===d.folder);return {name:d.name,folder:f?f.name:null,profiles:x.profiles,vehicles:x.vehicles,ownerIds:x.ownerIds||{}}})},null,2)}
+  if(kind==='csv'){const q2=s=>'"'+String(s).replace(/"/g,'""')+'"';return [head,...V.map(row)].map(r=>r.map(q2).join(',')).join('\r\n')}
+  return [head,...V.map(row)].map(r=>r.map(c=>String(c).replace(/[\t\r\n]+/g,' ')).join('\t')).join('\n');
+}
+function fillExport(){g('x-text').value=exportText(g('x-kind').value)}
+function openExport(){g('x-kind').value='json';fillExport();g('ovx').hidden=false}
+g('x-kind').onchange=fillExport;
+g('x-close').onclick=()=>g('ovx').hidden=true;
+async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(e){return false}}
+g('x-copy').onclick=async()=>{if(await copyText(g('x-text').value))toast('Copied to clipboard');else{g('x-text').select();toast('Selected. Press Ctrl+C to copy.')}};
+g('x-save').onclick=async()=>{
+  const kind=g('x-kind').value,t=g('x-text').value,ext=(kind==='json'||kind==='all')?'json':kind==='csv'?'csv':'txt';
+  const nm=safe(kind==='all'?'Fleet databases':curName())+'.'+ext;
+  try{const h=await showSaveFilePicker({suggestedName:nm});const w=await h.createWritable();await w.write(t);await w.close();toast('Saved '+nm)}
+  catch(e){if(e&&e.name==='AbortError')return;await copyText(t);toast('This page is not allowed to save files here, so the text was copied. Paste it into Notepad and save it, or ask Claude in chat for the file.')}
+};
+async function saveAllToComputer(){
+  persist();
+  try{
+    const root=await showDirectoryPicker({mode:'readwrite'});
+    const base=await root.getDirectoryHandle('Fleet Permit Databases',{create:true});
+    let n=0;
+    for(const d of IDX.dbs){
+      const f=IDX.folders.find(x=>x.id===d.folder);
+      const dir=f?await base.getDirectoryHandle(safe(f.name),{create:true}):base;
+      const fh=await dir.getFileHandle(safe(d.name)+'.json',{create:true});
+      const w=await fh.createWritable();const x=dbData(d.id);
+      await w.write(JSON.stringify({app:'fleet-permit-tracker',version:2,name:d.name,exported:iso(T0),profiles:x.profiles,vehicles:x.vehicles,ownerIds:x.ownerIds||{}},null,2));await w.close();n++}
+    toast(n+' databases saved in the folder “Fleet Permit Databases”.');
+  }catch(e){if(e&&e.name==='AbortError')return;toast('This page cannot write to folders on your computer. Use Export, then ask Claude in chat to create the files.')}
+}
+
+/* ---------- print report builder ---------- */
+const RF=[['name','Vehicle',v=>v.name],['plate','Plate no.',v=>v.plate],['owner','Owner',v=>v.owner],['year','Model year',v=>v.year||''],['sheet','Profile',v=>pname(v.fleet)],['oid','Owner ID',v=>OID[v.owner]||''],['exp','Permit expiry',v=>fmt(v.exp)],['days','Days left',v=>{const d=left(v);return d<0?(-d)+' overdue':d}],['st','Status',v=>statusText(v)],['note','Notes',v=>v.note||''],['sdate','Sold on',v=>v.sold?fmt(v.sold.date):''],['swho','Sold to / note',v=>v.sold?(v.sold.who||''):'']];
+let RS={fields:['name','plate','owner','exp','days','st'],group:false,num:true,blank:false,date:true,orient:'landscape'};
+try{const s=JSON.parse(localStorage.getItem('fleet-rep')||'null');if(s&&s.fields)RS=s}catch(e){}
+g('r-fields').innerHTML=RF.map(f=>`<label class="ck"><input type="checkbox" data-f="${f[0]}" ${RS.fields.includes(f[0])?'checked':''}> ${f[1]}</label>`).join('');
+g('r-group').checked=RS.group;g('r-num').checked=RS.num;g('r-blank').checked=RS.blank;g('r-date').checked=RS.date;g('r-orient').value=RS.orient||'landscape';
+let RX={del:new Set(),cells:{},heads:{},extra:[],xn:0};
+function resetManual(){RX={del:new Set(),cells:{},heads:{},extra:[],xn:0}}
+function renderReport(){
+  RS.fields=[...document.querySelectorAll('#r-fields input:checked')].map(i=>i.dataset.f);
+  RS.group=g('r-group').checked;RS.num=g('r-num').checked;RS.blank=g('r-blank').checked;RS.date=g('r-date').checked;RS.orient=g('r-orient').value;
+  try{localStorage.setItem('fleet-rep',JSON.stringify(RS))}catch(e){}
+  g('pagestyle').textContent='@page{size:A4 '+RS.orient+';margin:12mm}';
+  const sopts='<option value="BOTH">All profiles</option>'+PR.map(p=>`<option value="${esc(p.id)}">${ptag(p.id)} · ${esc(p.name)}</option>`).join('')+'<option value="SOLD">Archive (sold vehicles)</option>';
+  if(g('r-scope').dataset.sig!==sopts){const c=g('r-scope').value;g('r-scope').innerHTML=sopts;g('r-scope').dataset.sig=sopts;g('r-scope').value=[...g('r-scope').options].some(o=>o.value===c)?c:'BOTH'}
+  const scope=g('r-scope').value;
+  const base=scope==='SOLD'?V.filter(v=>v.sold):V.filter(v=>!v.sold&&(scope==='BOTH'||v.fleet===scope));
+  const cur=g('r-owner').value,os=[...new Set(base.map(v=>v.owner))].sort();
+  g('r-owner').innerHTML='<option value="">All owners</option>'+os.map(o=>`<option>${esc(o)}</option>`).join('');g('r-owner').value=os.includes(cur)?cur:'';
+  const ow=g('r-owner').value,st=g('r-status').value,df=g('r-from').value,dt=g('r-to').value;
+  const list=base.filter(v=>(!ow||v.owner===ow)&&(scope==='SOLD'||!st||(st==='urgent'?left(v)<=30:state(left(v))===st))&&(!df||v.exp>=df)&&(!dt||v.exp<=dt)&&!RX.del.has(v.id));
+  const dir=g('r-dir').value==='desc'?-1:1;
+  const C={exp:(a,b)=>a.exp.localeCompare(b.exp),owner:(a,b)=>a.owner.localeCompare(b.owner)||a.exp.localeCompare(b.exp),name:(a,b)=>a.name.localeCompare(b.name),plate:(a,b)=>String(a.plate).localeCompare(String(b.plate),undefined,{numeric:true}),prof:(a,b)=>pname(a.fleet).localeCompare(pname(b.fleet))||a.exp.localeCompare(b.exp),sdate:(a,b)=>((a.sold&&a.sold.date)||'').localeCompare((b.sold&&b.sold.date)||'')}[g('r-sort').value];
+  const cmp=(a,b)=>dir*C(a,b);
+  list.sort(RS.group?(a,b)=>a.owner.localeCompare(b.owner)||cmp(a,b):cmp);
+  const fl=RF.filter(f=>RS.fields.includes(f[0]));
+  const span=fl.length+(RS.num?1:0)+(RS.blank?1:0);
+  const hd=f=>RX.heads[f[0]]!==undefined?RX.heads[f[0]]:f[1];
+  const xb=(attr,label)=>`<button type="button" class="xbtn noprint" ${attr} title="Remove this column" aria-label="Remove column ${esc(label)}">×</button>`;
+  const head='<th class="noprint act"></th>'+(RS.num?`<th>#${xb('data-delcol="#"','#')}</th>`:'')+fl.map(f=>`<th><span contenteditable="true" spellcheck="false" data-head="${f[0]}">${esc(hd(f))}</span>${xb('data-delcol="'+f[0]+'"',f[1])}</th>`).join('')+(RS.blank?`<th class="blank"><span contenteditable="true" spellcheck="false" data-head="_blank">${esc(RX.heads._blank!==undefined?RX.heads._blank:'Remarks')}</span>${xb('data-delcol="_blank"','Remarks')}</th>`:'');
+  const rb=a=>`<td class="noprint act"><button type="button" class="xbtn" ${a} title="Remove this row" aria-label="Remove row">×</button></td>`;
+  let n=0,last=null,rows='';
+  list.forEach(v=>{
+    if(RS.group&&v.owner!==last){rows+=`<tr class="grp"><td class="noprint act"></td><td colspan="${Math.max(span,1)}">${esc(v.owner)}</td></tr>`;last=v.owner}
+    n++;
+    rows+=`<tr>${rb('data-delrow="'+v.id+'"')}${RS.num?`<td>${n}</td>`:''}${fl.map(f=>{const k=v.id+'|'+f[0];const val=RX.cells[k]!==undefined?RX.cells[k]:String(f[2](v));return `<td contenteditable="true" spellcheck="false" data-key="${k}">${esc(val)}</td>`}).join('')}${RS.blank?`<td class="blank" contenteditable="true" data-key="${v.id}|_blank">${esc(RX.cells[v.id+'|_blank']||'')}</td>`:''}</tr>`});
+  RX.extra.forEach(x=>{n++;
+    rows+=`<tr>${rb('data-delextra="'+x.key+'"')}${RS.num?`<td>${n}</td>`:''}${fl.map(f=>`<td contenteditable="true" spellcheck="false" data-key="${x.key}|${f[0]}">${esc(RX.cells[x.key+'|'+f[0]]||'')}</td>`).join('')}${RS.blank?`<td class="blank" contenteditable="true" data-key="${x.key}|_blank">${esc(RX.cells[x.key+'|_blank']||'')}</td>`:''}</tr>`});
+  if(!list.length&&!RX.extra.length)rows=`<tr><td class="noprint act"></td><td colspan="${Math.max(span,1)}">No vehicles match these settings.</td></tr>`;
+  const scopeLbl=scope==='BOTH'?'All profiles':scope==='SOLD'?'Archive (sold)':pname(scope);
+  const meta=[esc(scopeLbl)+(ow?' · '+esc(ow):''),(list.length+RX.extra.length)+' rows'];
+  if(df||dt)meta.push('Expiry '+(df?fmt(df):'start')+' to '+(dt?fmt(dt):'end'));
+  if(RS.date)meta.push('Printed '+T0.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}));
+  g('paper').innerHTML=`<h3 contenteditable="true" spellcheck="false" data-title="1">${esc(g('r-title').value||'Vehicle Permit Report')}</h3><div class="meta">${meta.join(' · ')}</div><table id="rtable"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+}
+g('pg-print').addEventListener('input',e=>{if(e.target.closest&&e.target.closest('#paper'))return;renderReport()});
+g('paper').addEventListener('input',e=>{const t=e.target;
+  if(t.dataset.key!==undefined)RX.cells[t.dataset.key]=t.textContent;
+  else if(t.dataset.head!==undefined)RX.heads[t.dataset.head]=t.textContent;
+  else if(t.dataset.title!==undefined)g('r-title').value=t.textContent});
+g('paper').addEventListener('click',e=>{let el;
+  if(el=e.target.closest('[data-delrow]')){RX.del.add(+el.dataset.delrow);renderReport();return}
+  if(el=e.target.closest('[data-delextra]')){RX.extra=RX.extra.filter(x=>x.key!==el.dataset.delextra);renderReport();return}
+  if(el=e.target.closest('[data-delcol]')){const c=el.dataset.delcol;
+    if(c==='#'){g('r-num').checked=false}
+    else if(c==='_blank'){g('r-blank').checked=false}
+    else{const cb=document.querySelector('#r-fields input[data-f="'+c+'"]');if(cb)cb.checked=false}
+    renderReport()}});
+g('r-addrow').onclick=()=>{RX.extra.push({key:'x'+(++RX.xn)});renderReport();toast('Blank row added at the bottom. Click its cells to type.')};
+g('r-reset').onclick=()=>{resetManual();renderReport();toast('Manual edits cleared. Deleted rows are back.')};
+g('r-copy').onclick=async()=>{
+  const c=g('rtable').cloneNode(true);
+  c.querySelectorAll('.noprint').forEach(x=>x.remove());c.querySelectorAll('[contenteditable]').forEach(x=>x.removeAttribute('contenteditable'));
+  const tsv=[...c.rows].map(r=>[...r.cells].map(x=>x.textContent.replace(/\s+/g,' ').trim()).join('\t')).join('\n');
+  try{if(window.ClipboardItem){await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([c.outerHTML],{type:'text/html'}),'text/plain':new Blob([tsv],{type:'text/plain'})})])}else{await navigator.clipboard.writeText(tsv)}toast('Table copied. Paste it into Excel or Word and print from there.')}
+  catch(e){if(await copyText(tsv))toast('Table copied. Paste it into Excel or Word and print from there.');else{const rg=document.createRange();rg.selectNode(g('rtable'));const sl=getSelection();sl.removeAllRanges();sl.addRange(rg);toast('Table selected. Press Ctrl+C to copy it.')}}};
+
+/* ---------- automatic link with the Chrome extension ---------- */
+const seenMissing=new Set();
+let linked=false,firstSync=true;
+function linkStatus(ok){
+  const e=g('link');
+  if(ok){linked=true;e.style.cssText='margin:0 0 12px;font-size:13px;color:var(--good);font-weight:600';e.textContent=(NATIVE?'✓ MOI browser connected · last sync ':'✓ Chrome extension connected · last sync ')+new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}
+  else{e.style.cssText='margin:0 0 12px;padding:12px 14px;border:2px solid var(--bad);border-radius:8px;background:var(--bad-bg);font-size:13px';
+    e.innerHTML=NATIVE?'<b style="color:var(--bad)">Not connected to the MOI browser. Close the app fully and open it again.</b>':'<b style="color:var(--bad)">Chrome extension not connected. Dates will not update automatically.</b><br>1. Open this file in Google Chrome. 2. Go to chrome://extensions and press Reload on “Fleet Permit Tracker - MOI helper” (version 1.6.0). 3. Press Details and turn on “Allow access to file URLs”. 4. Refresh this page.'}
+}
+setTimeout(()=>{if(!linked)linkStatus(false)},3000);
+function showMoiPopup(rows){
+  if(g('ovm').hidden)g('m-rows').innerHTML='';
+  g('ovm').hidden=false;
+  rows.forEach((r,i)=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td class="veh">${esc(r.name)}<small>${esc(r.plate)}</small></td><td class="num">${r.old?fmt(r.old):'—'}</td><td class="num m-new">…</td><td class="m-res"><span class="pill s-d30">Updating</span></td>`;
+    g('m-rows').appendChild(tr);
+    setTimeout(()=>{
+      tr.querySelector('.m-new').innerHTML='<b>'+fmt(r.site)+'</b>';
+      const res=tr.querySelector('.m-res');
+      if(r.type==='done'){res.innerHTML='<span class="pill s-ok">✓ Updated</span> <button type="button" class="btn ghost">Undo</button>';tr.querySelector('td:nth-child(2)').style.textDecoration='line-through';
+        res.querySelector('button').onclick=()=>{const v=V.find(x=>x.id===r.id);if(!v||v.exp!==r.site)return;const sc=getSC(),k=String(v.plate).trim();if(sc[k]){sc[k].skip=true;setSC(sc)}v.exp=r.current;v.note=(v.note?v.note+' · ':'')+'Undone: kept '+fmt(r.current);save();render();res.innerHTML='<span class="pill s-d30">Undone</span>';tr.querySelector('td:nth-child(2)').style.textDecoration=''}}
+      else if(r.type==='held'){res.innerHTML=`<span class="pill s-d30">Not changed</span><small style="display:block">Tracker has ${fmt(r.current)}</small><button type="button" class="btn ghost">Use site date</button>`;
+        res.querySelector('button').onclick=()=>{const v=V.find(x=>x.id===r.id);if(!v)return;applySite(v,r.site);save();render();res.innerHTML='<span class="pill s-ok">✓ Updated</span>'}}
+      else res.innerHTML='<span class="pill s-expired">Not in this database</span>';
+    },900+i*600);
+  });
+  const n=g('m-rows').rows.length;
+  g('m-sum').textContent=n?n+' difference'+(n===1?'':'s')+' from the MOI site. Updated dates are saved in the tracker.':(NATIVE?'MOI browser connected. ':'Chrome extension connected. ')+'No new differences from the MOI site.';
+  g('m-ok').focus();
+}
+g('m-ok').onclick=()=>g('ovm').hidden=true;
+function bridgeApply(m){
+  /* wait while a vehicle is open for editing, so saving the form cannot undo the update */
+  if(!g('ov2').hidden){setTimeout(()=>bridgeApply(m),1000);return}
+  const sc=getSC(),handled=[],rows=[];let done=0;let dirty=false;
+  const put=(plate,name,site,checked)=>{const c=sc[plate];if(c&&(c.checked>=checked))return;sc[plate]={name,site,checked};if(c&&c.skip&&c.site===site)sc[plate].skip=true;dirty=true};
+  (m.checks||[]).forEach(c=>{const it=itemsFrom({checks:[c]})[0];if(!it)return;const v=findV(it);if(v&&(!it.name||v.name===it.name))put(it.plate,v.name,it.site,it.checked)});
+  (m.changes||[]).forEach(c=>{
+    const it=itemsFrom({changes:[c]})[0];if(!it)return;const v=findV(it);
+    if(!v||(it.name&&v.name!==it.name)){ /* not in this database: stays pending in the extension */
+      const k=it.plate+'|'+it.site;if(!seenMissing.has(k)){seenMissing.add(k);rows.push({type:'missing',name:it.name||it.plate,plate:it.plate,old:toIso(c.old),site:it.site})}return}
+    put(it.plate,v.name,it.site,it.checked);handled.push({plate:c.plate,name:c.name,new:c.new});
+    if(v.exp===it.site)return;
+    const row={name:v.name,plate:v.plate,id:v.id,old:toIso(c.old),site:it.site,current:v.exp};
+    if(v.exp===row.old||it.site>v.exp){applySite(v,it.site);done++;row.type='done'}
+    else{row.type='held';seenMissing.add(v.id+'|'+it.site)} /* earlier than a separate tracker change: ask the user */
+    rows.push(row);
+  });
+  if(dirty)setSC(sc);
+  /* every other mismatch: a later MOI date is applied; an earlier one needs your confirmation */
+  const shownIds=new Set(rows.map(r=>r.id));
+  mismatches().forEach(({v,c})=>{
+    if(c.skip||shownIds.has(v.id)||(c.name&&c.name!==v.name))return;
+    const row={name:v.name,plate:v.plate,id:v.id,old:v.exp,site:c.site,current:v.exp};
+    if(c.site>v.exp){applySite(v,c.site);done++;row.type='done'}
+    else{const k=v.id+'|'+c.site;if(seenMissing.has(k))return;seenMissing.add(k);row.type='held'}
+    rows.push(row)});
+  if(done)save();
+  if(done||dirty)render();
+  linkStatus(true);
+  if(rows.length||(!NATIVE&&firstSync&&g('ovm').hidden))showMoiPopup(rows);
+  firstSync=false;
+  window.postMessage({source:'fleet-tracker',type:'state',handled,ownerIds:OID,
+    vehicles:act().map(v=>({name:String(v.name),plate:String(v.plate),owner:String(v.owner||''),profile:String(pname(v.fleet)),exp:v.exp,year:v.year||null}))},'*');
+}
+let bridgeTimer;
+function bridgeChanged(){clearTimeout(bridgeTimer);bridgeTimer=setTimeout(()=>window.postMessage({source:'fleet-tracker',type:'changed'},'*'),300)}
+window.addEventListener('message',e=>{if(e.source===window&&e.data&&e.data.source==='fleet-bridge'&&e.data.type==='pull')bridgeApply(e.data)});
+/* another tracker tab saved: reload the data so this tab does not overwrite it */
+window.addEventListener('storage',e=>{if(e.key!=='fleet-db-'+IDX.active)return;const d=lsGet(e.key);if(d&&d.vehicles&&g('ov2').hidden){PR=d.profiles;V=d.vehicles;OID=d.ownerIds||{};render()}});
+
+readHash();render();
+</script>
+<script src="app-bridge.js"></script>
